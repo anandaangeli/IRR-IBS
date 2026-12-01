@@ -1,0 +1,42 @@
+- generic [ref=f2e18]:
+  - complementary [ref=f2e19]:
+    - link "IRR Document Management" [ref=f2e20] [cursor=pointer]:
+      - /url: /dashboard
+      - generic [ref=f2e21]:
+        - generic [ref=f2e22]: IRR
+        - generic [ref=f2e23]: Document Management
+    - navigation "Menu utama" [ref=f2e24]:
+      - link "Dashboard" [ref=f2e25] [cursor=pointer]:
+        - /url: /dashboard
+      - link "Laporan" [ref=f2e31] [cursor=pointer]:
+        - /url: /reports
+      - link "Admin" [ref=f2e34] [cursor=pointer]:
+        - /url: /admin
+    - generic [ref=f2e38]:
+      - generic [ref=f2e39]: Admin System
+      - generic [ref=f2e40]: Admin
+      - button "Keluar" [ref=f2e41] [cursor=pointer]
+  - main [ref=f2e46]:
+    - heading "Dashboard" [level=1] [ref=f2e47]
+    - generic [ref=f2e48]:
+      - generic [ref=f2e49]:
+        - definition [ref=f2e50]: "0"
+        - term [ref=f2e51]: Dokumen aktif
+      - generic [ref=f2e52]:
+        - definition [ref=f2e53]: "0"
+        - term [ref=f2e54]: Menunggu verifikasi saya
+      - generic [ref=f2e55]:
+        - definition [ref=f2e56]: "0"
+        - term [ref=f2e57]: Menunggu approval saya
+      - generic [ref=f2e58]:
+        - definition [ref=f2e59]: "0"
+        - term [ref=f2e60]: Perlu revisi
+      - generic [ref=f2e61]:
+        - definition [ref=f2e62]: "0"
+        - term [ref=f2e63]: Disetujui
+    - generic [ref=f2e64]:
+      - generic [ref=f2e65]:
+        - heading "Menunggu tindakan Anda" [level=2] [ref=f2e66]
+        - link "Lihat semua" [ref=f2e67] [cursor=pointer]:
+          - /url: /inbox
+      - paragraph [ref=f2e69]: Tidak ada dokumen yang menunggu Anda.

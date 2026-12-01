@@ -1,0 +1,353 @@
+<script setup>
+import { computed, defineAsyncComponent, ref } from 'vue';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import { Check, CircleCheck, Download, Eye, FileText, OctagonX, Printer, Send } from 'lucide-vue-next';
+import RupiahInput from '../../Components/RupiahInput.vue';
+const RichText = defineAsyncComponent(() => import('../../Components/RichText.vue')); // CKEditor dimuat hanya saat form edit tampil
+import DynamicRows from '../../Components/DynamicRows.vue';
+import AppLayout from '../../Layouts/AppLayout.vue';
+import StatusBadge from '../../Components/StatusBadge.vue';
+
+defineOptions({ layout: AppLayout });
+const props = defineProps({ technicalView: String, doc: Object, siteData: Object, waiting: Array, levels: Number, actions: Array, required: Object, missing: Array, rejection: Object });
+
+const errors = computed(() => usePage().props.errors); // reaktif: error muncul setelah permintaan ditolak server
+const has = (a) => props.actions.includes(a);
+const modal = ref(null); // 'reject' | 'approve'
+const historyOpen = ref(false);
+// Peninjau (bukan pengisi/BR) harus menekan "Tinjau" dulu sebelum P&L dan berkas tampil.
+const reviewed = ref(false);
+const isApprover = has('approve'); // approver: tiap hasil kerja (BR, Corporate Finance, Budget) dibuka satu per satu
+const gated = computed(() => !reviewed.value && props.actions.length > 0 && !has('upload') && !isApprover);
+const opened = ref({ br: false, cf: false, budget: false });
+const pnlDate = computed(() => new Date(props.doc.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }));
+const reason = ref('');
+const fmt = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const kb = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
+const stage = (s) => ({ DRAFT: 'Building Relation', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi 2' }[s] || (s || '').replace('APPROVAL_LVL_', 'Approval '));
+const show = (v) => (v === null || v === undefined || v === '' ? '-' : v);
+const rp = (v) => (v === null || v === undefined ? '-' : Number(v).toLocaleString('id-ID'));
+
+const busy = ref(false); // cegah klik ganda saat permintaan berjalan
+const doAction = (path, data = {}) => router.post(`/documents/${props.doc.id}/${path}`, data, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => { modal.value = null; reason.value = ''; }, preserveScroll: true });
+// Konfirmasi untuk aksi penting; semuanya memicu email pemberitahuan.
+const confirms = computed(() => ({
+  reject: { icon: OctagonX, tone: 'bg-brand-soft text-brand-dark', title: 'Tolak dokumen?', warn: 'Dokumen dikembalikan untuk revisi dan email pemberitahuan terkirim. Pastikan alasan sudah jelas.', btn: 'Ya, tolak', cls: 'btn-brand' },
+  approve: { icon: CircleCheck, tone: 'bg-emerald-100 text-emerald-700', title: 'Setujui dokumen?', warn: 'Anda menyetujui dokumen ini. Tindakan ini tidak dapat dibatalkan dan email pemberitahuan terkirim.', btn: 'Ya, setujui', cls: 'btn-primary' },
+  submit: { icon: Send, tone: 'bg-brand-soft text-brand-dark', title: props.doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang dokumen?' : 'Kirim dokumen?', warn: 'Dokumen dikirim ke tahap berikutnya dan email pemberitahuan terkirim. Pastikan data dan berkas sudah benar.', btn: 'Ya, kirim', cls: 'btn-brand' },
+}[modal.value]));
+const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : doAction('submit'));
+const upload = (type, e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/attachments`, { file_type: type, file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
+const addExtra = (e) => { const files = [...e.target.files]; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
+const uploadParaf = (e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/paraf`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
+const parafFile = computed(() => props.doc.attachments.filter((a) => a.file_type === 'INITIALED_PARAF' && a.is_current).at(-1));
+
+// Rel progres alur: posisi dokumen di antara tahap.
+const histTime = (pred) => { const h = props.doc.histories.filter(pred).at(-1); return h ? fmt(h.acted_at) : null; };
+const steps = computed(() => [
+  { label: 'Draft', done: 'Submitted', who: 'Building Relation', at: histTime((h) => h.stage === 'DRAFT') },
+  { label: 'Verifikasi 1', done: 'Verified 1', who: 'Corporate Finance', at: histTime((h) => h.stage === 'VERIF_1' && h.action === 'SUBMIT') },
+  { label: 'Verifikasi 2', done: 'Verified 2', who: 'Budget', at: histTime((h) => h.stage === 'VERIF_2' && h.action !== 'REJECT') },
+  ...Array.from({ length: props.levels }, (_, i) => ({ label: `Approval ${i + 1}`, done: `Approved ${i + 1}`, who: 'Approver', at: histTime((h) => h.stage === `APPROVAL_LVL_${i + 1}` && h.action === 'APPROVE') })),
+  { label: 'Disetujui', who: '', at: props.doc.status === 'APPROVED' ? histTime((h) => h.action === 'APPROVE') : null },
+]);
+const current = computed(() => {
+  const d = props.doc;
+  if (d.status === 'APPROVED') return steps.value.length;
+  if (d.status === 'REVISION_REQUIRED') {
+    const from = d.rejected_from_stage || '';
+    return from.startsWith('APPROVAL_LVL_') ? 2 : from === 'VERIF_2' ? 1 : 0; // pemilik revisi
+  }
+  return { DRAFT: 0, VERIF_1: 1, VERIF_2: 2, PRE_APPROVED_PARAF: 3 }[d.status] ?? 2 + d.current_approval_level; // tanpa step Summary Review: Approval n = indeks 2 + n
+});
+const revising = computed(() => props.doc.status === 'REVISION_REQUIRED');
+
+// Form data Checker
+// Kotak hasil Financial Summary: wajib diisi.
+const finResult = [['irr', 'IRR (%)', 'pct'], ['npv', 'NPV'], ['ebitda_margin', 'EBITDA margin (%)', 'pct'], ['payback_year', 'Payback (tahun)']];
+const t0 = props.doc.technical_info || {};
+const rowsOf = (a) => (Array.isArray(a) ? a.map((x) => ({ ...x })) : []); // data lama berbentuk objek tetap tidak dipakai
+const dataForm = useForm({
+  technical: { others: t0.others || '' }, // satu editor teks kaya (HTML) untuk seluruh Technical Information; kunci 'others' dipertahankan agar data lama tetap terbaca
+  financial: { ...Object.fromEntries(finResult.map(([k]) => [k, props.doc.financial_info?.[k] ?? null])), extra: rowsOf(props.doc.financial_info?.extra) },
+  footnote: props.doc.footnote || '',
+});
+const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
+const siteForm = useForm({ site_info: Object.fromEntries(siteFields.map(([k]) => [k, props.siteData[k] ?? ''])) });
+const saveSite = () => siteForm.put(`/documents/${props.doc.id}/site`, { preserveScroll: true });
+// Lihat langsung di tab baru hanya untuk PDF dan gambar; Excel/Word cukup diunduh.
+const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
+const currentFiles = computed(() => props.doc.attachments.filter((a) => a.is_current));
+// Approver: satu kotak per checker (hasil kerja orang itu). Berkas dikelompokkan menurut peran pengunggahnya.
+const ownerOf = (a) => (a.file_type === 'INITIALED_PARAF' ? 'budget' : { CHECKER1: 'cf', CHECKER2: 'budget' }[a.uploader?.role] || 'br');
+const boxes = computed(() => [['br', 'Building Relation'], ['cf', 'Corporate Finance'], ['budget', 'Budget']]
+  .map(([k, role]) => ({ k, role, files: currentFiles.value.filter((a) => ownerOf(a) === k), pnl: k === 'cf' }))
+  .filter((b) => b.pnl || b.files.length)); // kotak tanpa isi tidak ditampilkan
+const allOpened = computed(() => boxes.value.every((b) => opened.value[b.k]));
+const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.filter((b) => opened.value[b.k] && b.files.length).map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
+  : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value }]));
+const older = (a) => props.doc.attachments.filter((o) => !o.is_current && o.file_type === a.file_type);
+// Urutan dan format tampilan baca mengikuti lembar P&L cetak.
+const val = (v, kind) => (v === null || v === undefined || v === '' || Number(v) === 0 ? '-' : Number(v).toLocaleString('id-ID') + (kind === 'pct' ? '%' : ''));
+const siteRows = computed(() => [['Nama site', props.siteData.site_name, true], ['Alamat', props.siteData.address, true], ['Area', props.siteData.region], ['Tipe gedung', props.siteData.building_type],
+  ['Status', props.doc.irr_type === 'RENEWAL' ? 'Renewal Site' : 'New Site'], ['Total lantai', props.siteData.total_floor], ['Jumlah tower', props.siteData.building_tower_count]].map(([l, v, w]) => [l, show(v), w]));
+const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', UPLOAD_PARAF: 'Summary Review diunggah', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
+const logLabel = (e) => LOG_LABELS[e] || (e?.startsWith('SUBMIT_') ? 'Dikirim' : e);
+const logDetail = (l) => (['APPROVE', 'REJECT', 'RESUBMIT', 'CREATE_DOC', 'UPDATE_DATA', 'PRINT_PRE_IRR', 'PRINT_FINAL_IRR'].includes(l.event_type) || l.event_type?.startsWith('SUBMIT_') ? '' : l.description);
+const filled = (a) => a.filter((x) => x.title?.trim() || x.value?.trim()); // baris kosong dibuang
+const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) } }))
+  .put(`/documents/${props.doc.id}/data`, { preserveScroll: true });
+</script>
+
+<template>
+  <!-- Kepala dokumen -->
+  <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="font-mono text-2xl font-medium">{{ doc.document_no }}</h1>
+        <StatusBadge :status="doc.status" />
+      </div>
+      <p class="mt-1 text-sm text-mute">{{ siteData.site_name }}, {{ doc.permit?.permit_desc }}, {{ doc.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
+    </div>
+    <div class="flex gap-2">
+      <button class="btn-ghost" @click="historyOpen = true">Riwayat</button>
+      <template v-if="!gated">
+        <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
+        <button v-if="has('approve') && allOpened" class="btn-primary" @click="modal = 'approve'">Setujui</button>
+        <button v-if="has('submit')" class="btn-brand" @click="modal = 'submit'">{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
+      </template>
+    </div>
+  </div>
+
+  <div v-if="errors.action" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ errors.action }}</div>
+  <div v-if="rejection" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
+    <div class="font-medium text-brand-dark">Ditolak di {{ stage(rejection.stage) }} oleh {{ rejection.user?.name }}</div>
+    <div class="mt-0.5">{{ rejection.reason }}</div>
+  </div>
+
+  <div class="space-y-6">
+    <div class="space-y-6">
+      <!-- Informasi site (BR) -->
+      <section v-if="has('upload')" class="card p-6">
+        <h2 class="card-title">Informasi site</h2>
+        <p class="mb-3 text-sm text-mute">Terisi dari master site. Ubah bila data di lapangan berbeda.</p>
+        <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="saveSite">
+          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' ? 'sm:col-span-2' : ''">
+            <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>
+            <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" class="field" />
+            <p v-if="siteForm.errors[`site_info.${k}`]" class="text-sm text-brand-dark">{{ siteForm.errors[`site_info.${k}`] }}</p>
+          </div>
+          <div class="sm:col-span-2"><button :disabled="siteForm.processing" class="btn-primary">Simpan informasi site</button></div>
+        </form>
+      </section>
+
+      <!-- Gerbang tinjau: P&L dan berkas baru tampil setelah Tinjau -->
+      <section v-if="gated" class="card p-6 text-center">
+        <h2 class="card-title">Dokumen menunggu tinjauan Anda</h2>
+        <p class="mb-4 text-sm text-mute">Lembar P&amp;L dan berkas pendukung tampil setelah Anda menekan Tinjau.</p>
+        <div class="flex justify-center gap-2">
+          <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
+          <button class="btn-primary" @click="reviewed = true">Tinjau</button>
+        </div>
+      </section>
+
+      <!-- Approver: buka hasil kerja satu per satu -->
+      <section v-if="isApprover" class="card p-6">
+        <h2 class="card-title">Hasil pekerjaan yang perlu Anda tinjau</h2>
+        <p class="mb-3 text-sm text-mute">Klik Tinjau untuk menampilkan. Tombol Setujui muncul setelah semua kotak ditinjau.</p>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div v-for="b in boxes" :key="b.k" class="rounded border border-line p-4">
+            <div class="font-medium">{{ b.role }}</div>
+            <div class="mb-3 text-sm text-mute">{{ b.pnl ? 'Lembar P&L' + (b.files.length ? ' dan ' : '') : '' }}{{ b.files.length ? b.files.length + ' berkas' : '' }}</div>
+            <span v-if="opened[b.k]" class="flex items-center gap-1.5 text-sm text-emerald-700"><Check class="h-4 w-4" />Sudah ditinjau</span>
+            <button v-else class="btn-primary" @click="opened[b.k] = true">Tinjau</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lembar P&L -->
+      <section v-if="!gated && (!isApprover || opened.cf)" class="card p-6">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-semibold">Lembar P&amp;L <span class="text-sm font-normal text-mute">Tanggal {{ pnlDate }}</span></h2>
+          <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
+        </div>
+
+        <form v-if="has('edit')" class="space-y-6" @submit.prevent="saveData">
+          <div class="grid gap-6 md:grid-cols-2">
+            <div class="space-y-4">
+              <h3 class="text-sm font-semibold">Technical Information</h3>
+              <RichText v-model="dataForm.technical.others" />
+            </div>
+            <div class="space-y-4">
+              <h3 class="text-sm font-semibold">Financial Summary</h3>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div v-for="[k, l] in finResult" :key="k"><label class="label !text-xs !text-mute" :for="`fr-${k}`">{{ l }} <span class="text-brand-dark">*</span></label>
+                  <RupiahInput v-if="k === 'npv'" v-model="dataForm.financial[k]" required /><input v-else :id="`fr-${k}`" v-model.number="dataForm.financial[k]" type="number" step="any" required class="field" /></div>
+              </div>
+              <DynamicRows v-model="dataForm.financial.extra" />
+            </div>
+          </div>
+          <div><span class="label">Notes</span><RichText v-model="dataForm.footnote" /></div>
+          <p v-for="(m, k) in dataForm.errors" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
+          <button :disabled="dataForm.processing" class="btn-primary">Simpan data</button>
+        </form>
+
+        <!-- Tampilan baca: meniru lembar P&L cetak -->
+        <div v-else class="overflow-hidden rounded border border-line">
+          <div class="grid md:grid-cols-3 md:divide-x md:divide-line">
+            <div>
+              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Site Information</h3>
+              <dl class="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-base">
+                <div v-for="[l, v, wide] in siteRows" :key="l" :class="wide ? 'col-span-2' : ''"><dt class="text-sm text-mute">{{ l }}</dt><dd class="mt-0.5">{{ v }}</dd></div>
+              </dl>
+            </div>
+            <div class="border-t border-line md:border-t-0">
+              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Technical Information</h3>
+              <div class="py-2 pl-0.5 pr-4 text-base">
+                <div class="rich py-1" v-html="technicalView || '-'"></div>
+              </div>
+            </div>
+            <div class="border-t border-line md:border-t-0">
+              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
+              <div class="px-4 py-2 text-base">
+                <div v-for="(x, i) in doc.financial_info?.extra || []" :key="`x${i}`" class="kv"><span>{{ x.title }}</span><span class="tabular-nums">{{ show(x.value) }}</span></div>
+                <p v-if="!doc.financial_info?.extra?.length" class="py-1 text-mute">-</p>
+                <div class="mt-3 rounded border border-ink px-3 py-1">
+                  <div v-for="[k, l, kind] in finResult" :key="k" class="kv !border-line/60 font-semibold"><span class="!text-ink">{{ l.replace(' (%)', '') }}</span><span class="tabular-nums">{{ val(doc.financial_info?.[k], kind) }}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="border-t border-line px-4 py-3 text-base">
+            <div class="font-semibold">Notes</div>
+            <div class="rich mt-1" v-html="doc.footnote || '-'"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pre-IRR dan Summary Review -->
+      <section v-if="has('paraf')" class="card p-6">
+        <h2 class="card-title">Summary Review dan Pre-IRR</h2>
+        <ol class="space-y-4 text-sm">
+          <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.<div class="mt-2"><a :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak Pre-IRR</a></div></li>
+          <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><input type="file" accept="application/pdf" class="text-sm" @change="uploadParaf" /></div></li>
+        </ol>
+        <p v-if="parafFile" class="mt-4 flex items-center gap-1.5 text-sm text-emerald-700"><Check class="h-4 w-4" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="btn-ghost ml-2 !px-3 !py-1">Lihat</a><a :href="`/attachments/${parafFile.id}/download`" class="btn-ghost ml-1 !px-3 !py-1">Unduh</a></p>
+        <p v-else class="mt-4 text-sm text-mute">Tombol Kirim muncul setelah Summary Review diunggah.</p>
+      </section>
+
+      <!-- Berkas -->
+      <section v-for="g in fileGroups" :key="g.key" class="card p-6">
+        <h2 class="card-title">{{ g.title }}</h2>
+        <ul class="divide-y divide-line text-sm">
+          <li v-for="a in g.files" :key="a.id" class="py-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_12rem_4.5rem_11rem]">
+              <span class="flex min-w-0 items-center gap-2 font-medium"><FileText class="h-4 w-4 shrink-0 text-mute" /><span class="truncate" :title="a.original_name">{{ a.original_name }}</span><span v-if="a.version > 1" class="rounded bg-paper px-1.5 text-xs font-normal text-mute">v{{ a.version }}</span></span>
+              <span class="order-3 col-span-2 pl-6 text-mute sm:order-none sm:col-span-1 sm:pl-0">{{ required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type }}<span v-if="a.uploader" class="block text-xs">oleh {{ a.uploader.name }}, {{ fmt(a.created_at) }}</span></span>
+              <span class="hidden text-right tabular-nums text-mute sm:block">{{ kb(a.file_size) }}</span>
+              <span class="flex justify-end gap-2">
+                <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="btn-ghost !px-3 !py-1"><Eye class="h-4 w-4" />Lihat</a>
+                <a :href="`/attachments/${a.id}/download`" class="btn-ghost !px-3 !py-1"><Download class="h-4 w-4" />Unduh</a>
+              </span>
+            </div>
+            <details v-if="older(a).length" class="mt-1 pl-6 text-xs text-mute">
+              <summary class="cursor-pointer">Versi sebelumnya ({{ older(a).length }})</summary>
+              <div v-for="o in older(a)" :key="o.id" class="mt-1">v{{ o.version }} {{ o.original_name }}, {{ fmt(o.created_at) }}
+                <a v-if="viewable(o)" :href="`/attachments/${o.id}/view`" target="_blank" class="ml-2 underline">Lihat</a>
+                <a :href="`/attachments/${o.id}/download`" class="ml-2 underline">Unduh</a></div>
+            </details>
+          </li>
+          <li v-if="!g.files.length" class="py-2 text-mute">Belum ada berkas.</li>
+        </ul>
+        <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
+        <div v-if="!isApprover && has('upload') && Object.keys(required).length" class="mt-4 border-t border-line pt-4 text-sm">
+          <p class="mb-2 text-mute">Ganti berkas wajib (menjadi versi baru):</p>
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type"><span class="label !text-xs !text-mute">{{ label }}</span><input type="file" class="w-full text-sm" @change="upload(type, $event)" /></div></div>
+        </div>
+        <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
+          <label class="label" for="extra">Tambah berkas pendukung (opsional)</label>
+          <input id="extra" type="file" multiple class="w-full text-sm" @change="addExtra" />
+        </div>
+      </section>
+    </div>
+
+    <!-- Rel samping -->
+      <!-- Posisi dokumen: strip horizontal -->
+      <section class="card px-2 py-3 sm:px-4" aria-label="Posisi dokumen">
+        <ol class="flex">
+          <li v-for="(s, i) in steps" :key="s.label" class="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center [overflow-wrap:anywhere]">
+            <span v-if="i < steps.length - 1" class="absolute left-1/2 top-2.5 h-0.5 w-full" :class="i < current ? 'bg-ink' : 'bg-line'"></span>
+            <span class="relative z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 text-xs"
+              :class="i < current ? 'border-ink bg-ink text-white' : i === current ? (revising ? 'border-brand bg-brand-soft' : 'border-brand bg-white') : 'border-line bg-white'">
+              <Check v-if="i < current" class="h-3 w-3" /><span v-else-if="i === current" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
+            </span>
+            <div class="mt-1 text-[10px] leading-tight sm:text-xs" :class="i === current ? 'font-semibold' : i < current ? '' : 'text-mute'">{{ i < current && s.done ? s.done : s.label }}</div>
+            <div v-if="s.who" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.who }}</div>
+            <div v-if="i < current && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
+          </li>
+        </ol>
+        <p v-if="waiting.length" class="mt-2 border-t border-line pt-2 text-sm" :class="revising ? 'font-medium text-brand-dark' : ''">{{ revising ? 'Menunggu revisi dari' : 'Menunggu' }} {{ waiting.join(', ') }}</p>
+      </section>
+
+    <aside class="grid items-start gap-6 md:grid-cols-2">
+      <details v-if="doc.logs" class="card p-5 md:col-span-2">
+        <summary class="cursor-pointer text-base font-semibold">Jejak aktivitas <span class="text-sm font-normal text-mute">({{ doc.logs.length }})</span></summary>
+        <p class="mt-2 text-sm text-mute">Catatan otomatis semua yang terjadi pada dokumen ini, termasuk berkas yang diunggah, dilihat, dan dicetak. Dipakai bila perlu menelusuri siapa melakukan apa dan kapan. Keputusan setuju dan tolak ada di Riwayat keputusan.</p>
+        <div class="mt-3 max-h-96 overflow-y-auto rounded border border-line">
+          <table class="w-full text-left text-sm">
+            <thead class="sticky top-0 bg-paper text-mute"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Oleh</th><th class="px-3 py-2">Kegiatan</th></tr></thead>
+            <tbody class="divide-y divide-line">
+              <tr v-for="l in doc.logs" :key="l.id" class="align-top">
+                <td class="whitespace-nowrap px-3 py-2 text-mute">{{ fmt(l.created_at) }}</td>
+                <td class="px-3 py-2">{{ l.user_name || 'Sistem' }}</td>
+                <td class="px-3 py-2"><span class="font-medium">{{ logLabel(l.event_type) }}</span><span v-if="logDetail(l)" class="text-mute">: {{ logDetail(l) }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </aside>
+  </div>
+
+  <!-- Modal riwayat keputusan -->
+  <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false" @keydown.esc="historyOpen = false">
+    <div class="card w-full max-w-3xl p-6" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
+      <div class="mb-3 flex items-center justify-between"><h3 class="text-base font-semibold">Riwayat keputusan</h3><button type="button" class="btn-ghost !px-3 !py-1" @click="historyOpen = false">Tutup</button></div>
+      <p v-if="!doc.histories.length" class="text-sm text-mute">Belum ada keputusan.</p>
+      <div v-else class="max-h-[60vh] overflow-auto rounded border border-line">
+        <table class="w-full text-left text-sm">
+          <thead class="sticky top-0 bg-paper text-mute"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Oleh</th><th class="px-3 py-2">Tahap</th><th class="px-3 py-2">Keputusan</th><th class="px-3 py-2">Alasan / catatan</th></tr></thead>
+          <tbody class="divide-y divide-line">
+            <tr v-for="h in doc.histories" :key="h.id" class="align-top">
+              <td class="whitespace-nowrap px-3 py-2 text-mute">{{ fmt(h.acted_at) }}</td>
+              <td class="px-3 py-2">{{ h.user?.name }}</td>
+              <td class="px-3 py-2">{{ stage(h.stage) }}</td>
+              <td class="px-3 py-2 font-medium" :class="h.action === 'REJECT' ? 'text-brand-dark' : ''">{{ { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' }[h.action] }}</td>
+              <td class="px-3 py-2">{{ h.reason || '-' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pop up konfirmasi: tolak / setujui / kirim -->
+  <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150" leave-to-class="opacity-0">
+    <div v-if="modal" class="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm" @click.self="modal = null" @keydown.esc="modal = null">
+      <form class="w-full max-w-md animate-[pop_.2s_ease-out] rounded-xl bg-white p-6 text-center shadow-2xl" role="alertdialog" aria-modal="true" @submit.prevent="confirmAction">
+        <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full" :class="confirms.tone"><component :is="confirms.icon" class="h-7 w-7" /></span>
+        <h3 class="mt-3 text-xl font-semibold">{{ confirms.title }}</h3>
+        <p class="mt-1 text-sm text-mute">{{ confirms.warn }}</p>
+        <div v-if="modal !== 'submit'" class="mt-4 text-left">
+          <label class="label" for="why">{{ modal === 'reject' ? 'Alasan penolakan (wajib)' : 'Catatan (opsional)' }}</label>
+          <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" autofocus />
+        </div>
+        <p v-if="errors.action" role="alert" class="mt-3 rounded border border-brand/40 bg-brand-soft px-3 py-2 text-sm text-brand-dark">{{ errors.action }}</p>
+        <div class="mt-5 flex justify-center gap-3">
+          <button type="button" class="btn-ghost min-w-28" @click="modal = null">Batal</button>
+          <button :disabled="busy" :class="confirms.cls" class="min-w-28">{{ confirms.btn }}</button>
+        </div>
+      </form>
+    </div>
+  </Transition>
+</template>

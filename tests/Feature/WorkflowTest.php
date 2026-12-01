@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\IrrDocument;
+use App\Models\User;
+use App\Services\WorkflowEngine;
+use Database\Seeders\DatabaseSeeder;
+use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class WorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private WorkflowEngine $wf;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->wf = app(WorkflowEngine::class);
+    }
+
+    private function u(string $nik): User { return User::where('nik', $nik)->first(); }
+
+    /** Bawa dokumen sampai IN_APPROVAL level 1. */
+    private function toApproval(string $permit): IrrDocument
+    {
+        $d = $this->wf->create($this->u('111001'), $permit, 'JKT001', 7, 2026);
+        $this->wf->submit($d, $this->u('111001'));
+        $this->wf->submit($d, $this->u('111002'));
+        $this->wf->uploadParaf($d, $this->u('111003'), 'paraf.pdf');
+        return $this->wf->submit($d, $this->u('111003'));
+    }
+
+    public function test_numbering_and_year_reset(): void
+    {
+        $a = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
+        $b = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
+        $c = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 1, 2027);
+        $o = $this->wf->create($this->u('111001'), 'OPN', 'JKT001', 7, 2026);
+        $this->assertSame('IRR/IBC/07/2026/0001', $a->document_no);
+        $this->assertSame('IRR/IBC/07/2026/0002', $b->document_no);
+        $this->assertSame('IRR/IBC/01/2027/0001', $c->document_no);
+        $this->assertSame('IRR/OPN/07/2026/0003', $o->document_no); // urutan bersama lintas produk
+    }
+
+    public function test_full_approval(): void
+    {
+        $d = $this->toApproval('IBC');
+        $this->assertSame([1, 'IN_APPROVAL'], [$d->current_approval_level, $d->status]);
+        foreach (['111004', '111005', '111006', '111007'] as $nik) {
+            $d = $this->wf->approve($d, $this->u($nik));
+            $this->assertSame('IN_APPROVAL', $d->status);
+        }
+        $d = $this->wf->approve($d, $this->u('111008')); // approver ke-5 (terakhir)
+        $this->assertSame('APPROVED', $d->status);
+    }
+
+    public function test_rejection_routing(): void
+    {
+        $d = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
+        $this->wf->submit($d, $this->u('111001'));
+        $d = $this->wf->reject($d, $this->u('111002'), 'data kurang'); // C1 -> BR
+        $this->assertSame(['REVISION_REQUIRED', 'VERIF_1'], [$d->status, $d->rejected_from_stage]);
+        $this->wf->submit($d, $this->u('111001'));
+        $this->wf->submit($d, $this->u('111002'));
+        $d = $this->wf->reject($d, $this->u('111003'), 'capex salah'); // C2 -> C1
+        $this->assertSame('VERIF_2', $d->rejected_from_stage);
+        $this->wf->submit($d, $this->u('111002')); // C1 resubmit -> VERIF_2
+        $this->assertSame('VERIF_2', $d->refresh()->status);
+    }
+
+    public function test_type1_resumes_at_rejecting_level_type2_restarts(): void
+    {
+        foreach ([1 => 2, 2 => 1] as $mode => $expectedLevel) {
+            \App\Models\Setting::updateOrCreate(['key' => 'workflow_type'], ['value' => $mode]);
+            $d = $this->toApproval('IBC');
+            $this->wf->approve($d, $this->u('111004'));
+            $d = $this->wf->reject($d, $this->u('111005'), 'revisi'); // level 2 menolak
+            $this->assertSame(['REVISION_REQUIRED', 'APPROVAL_LVL_2'], [$d->status, $d->rejected_from_stage]);
+            $d = $this->wf->submit($d, $this->u('111003'));
+            $this->assertSame(['IN_APPROVAL', $expectedLevel], [$d->status, $d->current_approval_level], "mode $mode");
+        }
+    }
+
+    public function test_guards(): void
+    {
+        $d = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
+        $this->wf->submit($d, $this->u('111001'));
+        $this->expectException(AuthorizationException::class);
+        $this->wf->submit($d, $this->u('111003')); // Checker 2 tidak boleh menyelesaikan Verif 1
+    }
+
+    public function test_reject_requires_reason(): void
+    {
+        $d = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
+        $this->wf->submit($d, $this->u('111001'));
+        $this->expectException(DomainException::class);
+        $this->wf->reject($d, $this->u('111002'), ' ');
+    }
+}

@@ -1,0 +1,50 @@
+<?php
+
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InboxController;
+use App\Http\Controllers\IrrReportController as Report;
+use App\Http\Controllers\IrrDocumentController as Doc;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'show'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+});
+
+Route::middleware('auth')->group(function () {
+    Route::redirect('/', '/dashboard');
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/documents', [Doc::class, 'index']);
+    Route::get('/documents/create', [Doc::class, 'create']);
+    Route::get('/documents/preview-number', [Doc::class, 'previewNumber']);
+    Route::get('/sites/search', [Doc::class, 'sites']);
+    Route::post('/documents', [Doc::class, 'store']);
+    Route::get('/documents/{document}', [Doc::class, 'show']);
+    Route::post('/documents/{document}/attachments', [Doc::class, 'upload']);
+    Route::post('/documents/{document}/extra', [Doc::class, 'extra']);
+    Route::put('/documents/{document}/site', [Doc::class, 'saveSite']);
+    Route::put('/documents/{document}/data', [Doc::class, 'saveData']);
+    Route::post('/documents/{document}/paraf', [Doc::class, 'paraf']);
+    Route::get('/documents/{document}/pre-irr', [Doc::class, 'preIrr']);
+    Route::post('/documents/{document}/submit', [Doc::class, 'submit']);
+    Route::post('/documents/{document}/approve', [Doc::class, 'approve']);
+    Route::post('/documents/{document}/reject', [Doc::class, 'reject']);
+    Route::get('/inbox', InboxController::class);
+    Route::get('/attachments/{attachment}/view', [Doc::class, 'view']);
+    Route::get('/attachments/{attachment}/download', [Doc::class, 'download']);
+    Route::redirect('/reports', '/reports/timeline');
+    Route::get('/reports/timeline', [Report::class, 'timelinePage']);
+    Route::get('/reports/timeline/export', [Report::class, 'timelineExport']);
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::redirect('/', '/admin/settings');
+        Route::get('/settings', [AdminController::class, 'settings']);
+        Route::put('/settings', [AdminController::class, 'saveSettings']);
+        Route::get('/{resource}', [AdminController::class, 'index']);
+        Route::post('/{resource}', [AdminController::class, 'store']);
+        Route::put('/{resource}/{id}', [AdminController::class, 'update']);
+        Route::delete('/{resource}/{id}', [AdminController::class, 'destroy']);
+    });
+    Route::post('/logout', [AuthController::class, 'logout']);
+});

@@ -1,0 +1,33 @@
+<script setup>
+import { Ckeditor } from '@ckeditor/ckeditor5-vue';
+import { ClassicEditor, Essentials, Paragraph, Bold, Italic, Underline, List, Indent, IndentBlock, Table, TableToolbar, PasteFromOffice } from 'ckeditor5';
+import 'ckeditor5/ckeditor5.css';
+
+defineProps({ modelValue: String });
+defineEmits(['update:modelValue']);
+// Tab di paragraf biasa menyisipkan penanda Tab (U+2003, tampak sebagai spasi lebar). Di tampilan baca/cetak, teks sesudah Tab
+// diratakan ke kanan seperti nilai Financial Summary. Di dalam daftar/tabel Tab tetap bawaan. (Karakter tab asli dibuang CKEditor.)
+function TabStop(editor) {
+  editor.editing.view.document.on('keydown', (evt, data) => {
+    if (data.keyCode !== 9 || data.shiftKey || data.ctrlKey || data.altKey) return;
+    const { model } = editor;
+    const pos = model.document.selection.getFirstPosition();
+    if (!pos || !pos.parent.is('element') || pos.parent.hasAttribute('listItemId') || pos.findAncestor('tableCell')) return;
+    model.change((w) => model.insertContent(w.createText(' ')));
+    data.preventDefault();
+    evt.stop();
+  }, { priority: 'high' });
+}
+// Tab = indent (kelas indent-n, diberi gaya di app.css); tempelan dari Excel/Word ikut rapi (tabel, daftar, spasi).
+const config = {
+  licenseKey: 'GPL',
+  plugins: [TabStop, Essentials, Paragraph, Bold, Italic, Underline, List, Indent, IndentBlock, Table, TableToolbar, PasteFromOffice],
+  toolbar: ['bold', 'italic', 'underline', '|', 'bulletedList', 'numberedList', '|', 'outdent', 'indent', '|', 'insertTable', '|', 'undo', 'redo'],
+  table: { contentToolbar: ['tableColumn', 'tableRow', 'mergeTableCells'] },
+  indentBlock: { classes: ['indent-1', 'indent-2', 'indent-3', 'indent-4', 'indent-5'] },
+};
+</script>
+
+<template>
+  <Ckeditor :editor="ClassicEditor" :config="config" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" />
+</template>

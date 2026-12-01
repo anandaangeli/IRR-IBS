@@ -1,0 +1,15 @@
+<script setup>
+// Daftar baris {title, value} yang bisa ditambah/dihapus (Financial Summary).
+const rows = defineModel({ type: Array, default: () => [] });
+</script>
+
+<template>
+  <div class="space-y-2">
+    <div v-for="(x, i) in rows" :key="i" class="flex items-center gap-2">
+      <input v-model="x.title" type="text" placeholder="Judul" aria-label="Judul field" class="field" />
+      <input v-model="x.value" type="text" placeholder="Nilai" aria-label="Nilai field" class="field" />
+      <button type="button" class="btn-ghost !px-3 !py-1" @click="rows.splice(i, 1)">Hapus</button>
+    </div>
+    <button type="button" class="btn-ghost" @click="rows.push({ title: '', value: '' })">+ Tambah field</button>
+  </div>
+</template>

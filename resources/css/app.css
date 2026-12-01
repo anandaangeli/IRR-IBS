@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    html { font-size: 106.25%; }
+    body { @apply bg-paper font-sans text-ink antialiased; }
+    :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
+}
+
+@layer components {
+    .card { @apply rounded-md border border-line bg-white; }
+    .card-title { @apply mb-3 text-base font-semibold; }
+    .label { @apply mb-1 block text-sm font-medium text-ink; }
+    .field { @apply w-full rounded border border-line bg-white px-3 py-2 text-sm placeholder:text-mute/70 focus:border-ink focus:outline-none; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50; }
+    .btn-primary { @apply btn bg-ink text-white hover:bg-black; }
+    .btn-brand { @apply btn bg-brand text-white hover:bg-brand-dark; }
+    .btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
+    .kv { @apply flex justify-between gap-4 border-b border-line/70 py-1.5 text-sm last:border-0; }
+    .kv > span:first-child { @apply text-mute; }
+    th { @apply font-medium; }
+}
+
+/* Teks kaya (CKEditor) di tampilan baca */
+.rich p { margin: 0 0 .35rem; }
+.rich ul { list-style: disc; padding-left: 1.5rem; } .rich ol { list-style: decimal; padding-left: 1.5rem; }
+.rich table { border-collapse: collapse; } .rich td, .rich th { border: 1px solid #999; padding: 2px 6px; }
+.rich .indent-1 { margin-left: 2rem; } .rich .indent-2 { margin-left: 4rem; } .rich .indent-3 { margin-left: 6rem; } .rich .indent-4 { margin-left: 8rem; } .rich .indent-5 { margin-left: 10rem; }
+.ck-editor__editable { min-height: 8rem; }
+
+/* Teks sesudah Tab rata kanan (label kiri, nilai kanan) */
+.tabrow { display: flex; justify-content: space-between; gap: 1rem; }
+.tabrow > span:first-child { flex: 1 1 auto; min-width: 0; } .tabrow > span:not(:first-child) { flex: none; white-space: nowrap; text-align: right; }
+
+/* Pop up konfirmasi */
+@keyframes pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }

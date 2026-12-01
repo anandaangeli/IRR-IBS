@@ -1,0 +1,60 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ApprovalConfig;
+use App\Models\IrrDocument;
+use App\Models\MasterSite;
+use App\Models\Setting;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function as(string $nik) { return $this->actingAs(User::where('nik', $nik)->first()); }
+
+    public function test_only_admin_and_crud_with_guards(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111001')->get('/admin/sites')->assertForbidden();
+        $this->as('111001')->put('/admin/settings', ['workflow_type' => 2])->assertForbidden();
+
+        $this->as('111000')->get('/admin/sites')->assertOk()->assertInertia(fn ($p) => $p->component('Admin/Resource')->has('rows.data', 2));
+        $this->post('/admin/sites', ['site_id' => 'BDG001', 'site_name' => 'Menara Bandung'])->assertSessionHasNoErrors();
+        $this->post('/admin/sites', ['site_id' => 'BDG001', 'site_name' => 'dobel'])->assertSessionHasErrors('site_id');
+        $id = MasterSite::where('site_id', 'BDG001')->value('id');
+        $this->put("/admin/sites/{$id}", ['site_id' => 'BDG001', 'site_name' => 'Menara Bandung 2', 'total_floor' => 12])->assertSessionHasNoErrors();
+        $this->assertSame(12, MasterSite::find($id)->total_floor);
+        $this->delete("/admin/sites/{$id}")->assertSessionHasNoErrors();
+        $this->assertNull(MasterSite::find($id));
+
+        // site yang sudah dipakai dokumen tidak bisa dihapus
+        $doc = IrrDocument::create(['document_no' => 'IRR/IBC/07/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 7, 'year' => 2026, 'sequence_no' => 1, 'created_by' => 1]);
+        $this->delete('/admin/sites/'.MasterSite::where('site_id', 'JKT001')->value('id'))->assertSessionHasErrors('delete');
+
+        // mode alur global dan audit master data
+        $this->put('/admin/settings', ['workflow_type' => 2]);
+        $this->assertSame(2, Setting::workflowType());
+        $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'MASTER_DATA', 'description' => 'Ubah mode alur setelah reject']);
+    }
+
+    public function test_approval_matrix_delegation_and_user_password(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $this->post('/admin/users', ['nik' => '111099', 'name' => 'Pengganti', 'email' => 'sub@ibs.id', 'department' => 'MANAGEMENT', 'role' => 'APPROVER', 'is_active' => true, 'password' => 'rahasia123'])->assertSessionHasNoErrors();
+        $this->post('/admin/approvals', ['permit_id' => 'IBC', 'type' => 'APPROVAL', 'lvl_approval' => 1, 'nik' => '111099', 'email_approval' => 'sub@ibs.id', 'valid_fr' => '2026-12-01', 'valid_to' => '2026-12-31'])->assertSessionHasNoErrors();
+        $this->post('/admin/approvals', ['permit_id' => 'IBC', 'type' => 'APPROVAL', 'lvl_approval' => 1, 'nik' => '000000', 'email_approval' => 'x@ibs.id'])->assertSessionHasErrors('nik'); // NIK harus ada
+        $this->post('/admin/approvals', ['permit_id' => 'IBC', 'type' => 'APPROVAL', 'lvl_approval' => 1, 'nik' => '111099', 'email_approval' => 'sub@ibs.id', 'valid_fr' => '2026-12-31', 'valid_to' => '2026-12-01'])->assertSessionHasErrors('valid_to');
+
+        $id = User::where('nik', '111099')->value('id');
+        $this->put("/admin/users/{$id}", ['nik' => '111099', 'name' => 'Pengganti 2', 'email' => 'sub@ibs.id', 'department' => 'MANAGEMENT', 'role' => 'APPROVER', 'is_active' => true, 'password' => ''])->assertSessionHasNoErrors();
+        $this->post('/logout');
+        $this->post('/login', ['login' => '111099', 'password' => 'rahasia123'])->assertRedirect('/dashboard'); // password lama tetap
+        $this->get('/admin/users')->assertForbidden();
+    }
+}

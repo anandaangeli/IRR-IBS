@@ -1,0 +1,23 @@
+<script setup>
+import { computed } from 'vue';
+
+const props = defineProps({ modelValue: [Number, String] });
+const emit = defineEmits(['update:modelValue']);
+const fmt = (n) => Number(n).toLocaleString('id-ID');
+const shown = computed(() => (props.modelValue === null || props.modelValue === '' || props.modelValue === undefined ? '' : fmt(props.modelValue)));
+
+function onInput(e) {
+  const raw = e.target.value;
+  const digits = raw.replace(/\D/g, '');
+  const n = digits === '' ? null : (raw.trim().startsWith('-') ? -1 : 1) * Number(digits);
+  emit('update:modelValue', n);
+  e.target.value = n === null ? (raw.trim() === '-' ? '-' : '') : fmt(n);
+}
+</script>
+
+<template>
+  <div class="flex">
+    <span class="flex items-center rounded-l border border-r-0 border-line bg-paper px-2 text-sm text-mute">Rp</span>
+    <input :value="shown" inputmode="numeric" class="field !rounded-l-none" @input="onInput" />
+  </div>
+</template>

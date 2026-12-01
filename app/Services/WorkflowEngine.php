@@ -1,0 +1,270 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ApprovalConfig;
+use App\Models\IrrApprovalHistory;
+use App\Models\IrrDocument;
+use App\Models\MasterPermit;
+use App\Models\User;
+use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * FSM dokumen IRR. Pemilik revisi ditentukan oleh rejected_from_stage:
+ * DRAFT/VERIF_1 -> BR, VERIF_2 -> Checker 1, APPROVAL_LVL_n -> Checker 2.
+ */
+class WorkflowEngine
+{
+    public function __construct(private DocumentNumberService $numbers, private NotificationService $mail) {}
+
+    public function create(User $user, string $permitId, string $siteId, int $month, int $year, string $irrType = 'NEW'): IrrDocument
+    {
+        $this->requireRole($user, 'INITIATOR');
+
+        return DB::transaction(function () use ($user, $permitId, $siteId, $month, $year, $irrType) {
+            $permit = MasterPermit::where('permit_id', $permitId)->where('is_active', true)->firstOrFail();
+            [$seq, $no] = $this->numbers->next($permit, $month, $year);
+            $doc = IrrDocument::create([
+                'document_no' => $no, 'permit_id' => $permitId, 'site_id' => $siteId, 'irr_type' => $irrType, 'month' => $month,
+                'year' => $year, 'sequence_no' => $seq, 'status' => 'DRAFT', 'created_by' => $user->id,
+            ]);
+            AuditLogService::record('CREATE_DOC', "Dokumen {$no} dibuat", $doc, null, $doc->toArray());
+
+            return $doc;
+        });
+    }
+
+    /** Aksi yang boleh dilakukan user pada dokumen saat ini: upload, submit, reject, approve. */
+    public function actions(IrrDocument $d, User $u): array
+    {
+        $can = function (string $role, ?string $type = null) use ($d, $u) {
+            try {
+                $type ? $this->requireConfig($u, $d, $role, $type) : $this->requireRole($u, $role);
+
+                return true;
+            } catch (AuthorizationException) {
+                return false;
+            }
+        };
+        $stage = $d->status === 'REVISION_REQUIRED' ? $d->rejected_from_stage : $d->status;
+
+        return match (true) {
+            in_array($stage, ['DRAFT', 'VERIF_1']) && in_array($d->status, ['DRAFT', 'REVISION_REQUIRED']) => $can('INITIATOR') && $u->id === $d->created_by ? ['upload', 'submit'] : [],
+            $stage === 'VERIF_1' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit', 'reject'] : [],
+            $stage === 'VERIF_2' && $d->status === 'REVISION_REQUIRED' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit'] : [],
+            $stage === 'VERIF_2' => $can('CHECKER2', 'CHECKER2') ? ['edit', 'paraf', 'print', 'reject'] : [],
+            $stage === 'PRE_APPROVED_PARAF' => $can('CHECKER2', 'CHECKER2') ? ['edit', 'paraf', 'print', 'submit', 'reject'] : [],
+            str_starts_with((string) $stage, 'APPROVAL_LVL_') => $can('CHECKER2', 'CHECKER2') ? ['edit', 'paraf', 'print', 'submit'] : [],
+            $stage === 'IN_APPROVAL' => $this->approverCan($d, $u) ? ['approve', 'reject'] : [],
+            default => [],
+        };
+    }
+
+    public function updateData(IrrDocument $doc, User $user, array $technical, array $financial, ?string $footnote): IrrDocument
+    {
+        return $this->tx($doc, function (IrrDocument $d) use ($user, $technical, $financial, $footnote) {
+            if (! in_array('edit', $this->actions($d, $user))) {
+                throw new AuthorizationException('Anda tidak boleh mengubah data pada tahap ini.');
+            }
+            $old = $d->only(['technical_info', 'financial_info', 'footnote']);
+            $d->fill(['technical_info' => $technical, 'financial_info' => $financial, 'footnote' => $footnote, 'updated_by' => $user->id])->save();
+            AuditLogService::record('UPDATE_DATA', 'Data teknis/finansial diperbarui', $d, $old, $d->only(['technical_info', 'financial_info', 'footnote']));
+        });
+    }
+
+    /** Dokumen aktif yang saat ini menunggu tindakan user (kirim / setujui / tolak). */
+    public function queue(User $u, ?int $limit = null)
+    {
+        return IrrDocument::with('site:site_id,site_name')->where('status', '!=', 'APPROVED')->latest('id')->limit(200)->get()
+            ->filter(fn ($d) => array_intersect($this->actions($d, $u), ['submit', 'approve', 'reject']))
+            ->when($limit, fn ($c) => $c->take($limit))->values();
+    }
+
+    /** Nama pihak yang sedang ditunggu untuk bertindak pada dokumen. */
+    public function waitingFor(IrrDocument $d): array
+    {
+        $stage = $d->status === 'REVISION_REQUIRED' ? $d->rejected_from_stage : $d->status;
+        $cfg = fn (string $type, ?int $lvl = null) => ApprovalConfig::active()->with('user:nik,name')->where(['permit_id' => $d->permit_id, 'type' => $type])
+            ->when($lvl, fn ($q) => $q->where('lvl_approval', $lvl))->get()->map(fn ($c) => $c->user?->name ?? $c->nik)->unique()->values()->all();
+
+        return match (true) {
+            $d->status === 'APPROVED' => [],
+            $stage === 'DRAFT' || ($d->status === 'REVISION_REQUIRED' && $stage === 'VERIF_1') => [$d->creator->name],
+            $stage === 'VERIF_1' || ($d->status === 'REVISION_REQUIRED' && $stage === 'VERIF_2') => $cfg('CHECKER1'),
+            in_array($stage, ['VERIF_2', 'PRE_APPROVED_PARAF']) || str_starts_with((string) $stage, 'APPROVAL_LVL_') => $cfg('CHECKER2'),
+            $stage === 'IN_APPROVAL' => $cfg('APPROVAL', $d->current_approval_level),
+            default => [],
+        };
+    }
+
+    private function approverCan(IrrDocument $d, User $u): bool
+    {
+        try {
+            $this->requireApprover($d, $u);
+
+            return true;
+        } catch (AuthorizationException) {
+            return false;
+        }
+    }
+
+    /** Submit / resubmit sesuai posisi dokumen. */
+    public function submit(IrrDocument $doc, User $user): IrrDocument
+    {
+        return $this->tx($doc, function (IrrDocument $d) use ($user) {
+            $resub = $d->status === 'REVISION_REQUIRED';
+            $action = $resub ? 'RESUBMIT' : 'SUBMIT';
+            $from = $resub ? $d->rejected_from_stage : $d->status;
+
+            if ($from === 'DRAFT' || $from === 'VERIF_1' && $resub) { // BR -> Verif 1
+                $this->requireRole($user, 'INITIATOR');
+                if ($user->id !== $d->created_by) {
+                    throw new AuthorizationException('Hanya pembuat dokumen yang bisa mengirimnya.');
+                }
+                $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', null, ['rejected_from_stage' => null]);
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');
+            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
+                $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
+                $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2');
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
+            } elseif ($resub && $from === 'VERIF_2') { // Checker 1 selesai merevisi; paraf lama tidak berlaku lagi
+                $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
+                $this->move($d, $user, 'VERIF_2', $action, 'VERIF_2', null, ['rejected_from_stage' => null, 'initialed_document_path' => null]);
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
+            } elseif ($from === 'PRE_APPROVED_PARAF') { // Checker 2 -> Approval 1
+                $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
+                $this->move($d, $user, 'VERIF_2', $action, 'IN_APPROVAL', null, ['current_approval_level' => 1]);
+                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', 1), 'Approval Level 1');
+            } elseif ($resub && str_starts_with((string) $from, 'APPROVAL_LVL_')) { // Checker 2 setelah reject approver
+                $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
+                $this->resubmitToApproval($d, $user, (int) substr($from, 13));
+            } else {
+                throw new DomainException("Dokumen berstatus {$d->status} tidak bisa disubmit.");
+            }
+        });
+    }
+
+    public function uploadParaf(IrrDocument $doc, User $user, string $path): IrrDocument
+    {
+        return $this->tx($doc, function (IrrDocument $d) use ($user, $path) {
+            $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
+            if (! in_array($d->status, ['VERIF_2', 'PRE_APPROVED_PARAF', 'REVISION_REQUIRED'])) {
+                throw new DomainException('Berkas paraf hanya bisa diunggah pada tahap Verifikasi 2.');
+            }
+            $old = ['initialed_document_path' => $d->initialed_document_path, 'status' => $d->status];
+            $d->initialed_document_path = $path;
+            if ($d->status === 'VERIF_2') {
+                $d->status = 'PRE_APPROVED_PARAF';
+            }
+            $d->updated_by = $user->id;
+            $d->save();
+            AuditLogService::record('UPLOAD_PARAF', 'Berkas paraf diunggah', $d, $old, ['initialed_document_path' => $path, 'status' => $d->status]);
+        });
+    }
+
+    public function approve(IrrDocument $doc, User $user, ?string $note = null): IrrDocument
+    {
+        return $this->tx($doc, function (IrrDocument $d) use ($user, $note) {
+            $lvl = $this->requireApprover($d, $user);
+            $max = (int) ApprovalConfig::active()->where('permit_id', $d->permit_id)->where('type', 'APPROVAL')->max('lvl_approval');
+            $last = $lvl >= $max;
+            $this->move($d, $user, "APPROVAL_LVL_{$lvl}", 'APPROVE', $last ? 'APPROVED' : 'IN_APPROVAL', $note, ['current_approval_level' => $last ? $lvl : $lvl + 1]);
+            if ($last) {
+                $this->notifyNext($d, [$d->creator->email], 'Disetujui penuh');
+            } else {
+                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl + 1), 'Approval Level '.($lvl + 1));
+            }
+        });
+    }
+
+    public function reject(IrrDocument $doc, User $user, string $reason): IrrDocument
+    {
+        if (trim($reason) === '') {
+            throw new DomainException('Alasan penolakan wajib diisi.');
+        }
+
+        return $this->tx($doc, function (IrrDocument $d) use ($user, $reason) {
+            if ($d->status === 'VERIF_1') {
+                $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
+                $stage = 'VERIF_1';
+                $to = [$d->creator->email];
+            } elseif (in_array($d->status, ['VERIF_2', 'PRE_APPROVED_PARAF'])) {
+                $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
+                $stage = 'VERIF_2';
+                $to = $this->mail->emails($d, 'CHECKER1');
+            } elseif ($d->status === 'IN_APPROVAL') {
+                $lvl = $this->requireApprover($d, $user);
+                $stage = "APPROVAL_LVL_{$lvl}";
+                $to = array_merge($this->mail->emails($d, 'CHECKER2'), $this->mail->emails($d, 'APPROVAL', null, $lvl));
+            } else {
+                throw new DomainException("Dokumen berstatus {$d->status} tidak bisa ditolak.");
+            }
+            $this->move($d, $user, $stage, 'REJECT', 'REVISION_REQUIRED', $reason, ['rejected_from_stage' => $stage]);
+            $this->notifyNext($d, $to, "Ditolak di {$stage}: {$reason}");
+        });
+    }
+
+    private function resubmitToApproval(IrrDocument $d, User $user, int $rejectedLvl): void
+    {
+        $type2 = \App\Models\Setting::workflowType() === 2; // pengaturan global
+        $lvl = $type2 ? 1 : $rejectedLvl; // Tipe 2: ulang dari level 1; Tipe 1: lanjut di level penolak
+        $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', null, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
+        if (! $type2 && $rejectedLvl > 1) { // info saja ke level sebelumnya
+            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)');
+        }
+        $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl), "Approval Level {$lvl}");
+    }
+
+    private function move(IrrDocument $d, User $user, string $stage, string $action, string $to, ?string $reason = null, array $extra = []): void
+    {
+        $old = $d->only(['status', 'current_approval_level', 'rejected_from_stage']);
+        $d->fill($extra + ['status' => $to, 'updated_by' => $user->id])->save();
+        IrrApprovalHistory::create(['irr_document_id' => $d->id, 'stage' => $stage, 'user_id' => $user->id, 'action' => $action, 'reason' => $reason, 'acted_at' => now()]);
+        $event = match ($action) { 'REJECT' => 'REJECT', 'APPROVE' => 'APPROVE', 'RESUBMIT' => 'RESUBMIT', default => $stage === 'DRAFT' ? 'SUBMIT_BR' : "SUBMIT_{$stage}" };
+        AuditLogService::record($event, "{$action} {$stage} -> {$to}".($reason ? ": {$reason}" : ''), $d, $old, $d->only(['status', 'current_approval_level', 'rejected_from_stage']));
+    }
+
+    private function notifyNext(IrrDocument $d, array $to, string $what): void
+    {
+        $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
+    }
+
+    private function tx(IrrDocument $doc, callable $fn): IrrDocument
+    {
+        return DB::transaction(function () use ($doc, $fn) {
+            $d = IrrDocument::lockForUpdate()->findOrFail($doc->id);
+            $fn($d);
+
+            return $d->refresh();
+        });
+    }
+
+    private function requireRole(User $u, string $role): void
+    {
+        if (! $u->is_active || $u->role !== $role) {
+            throw new AuthorizationException("Butuh peran {$role}.");
+        }
+    }
+
+    private function requireConfig(User $u, IrrDocument $d, string $role, string $type, ?int $lvl = null): void
+    {
+        $this->requireRole($u, $role);
+        $ok = ApprovalConfig::active()->where(['permit_id' => $d->permit_id, 'type' => $type, 'nik' => $u->nik])
+            ->when($lvl, fn ($q) => $q->where('lvl_approval', $lvl))->exists();
+        if (! $ok) {
+            throw new AuthorizationException('Anda tidak terdaftar pada approval matrix permit ini.');
+        }
+    }
+
+    private function requireApprover(IrrDocument $d, User $u): int
+    {
+        if ($d->status !== 'IN_APPROVAL') {
+            throw new DomainException('Dokumen tidak sedang dalam proses approval.');
+        }
+        $this->requireConfig($u, $d, 'APPROVER', 'APPROVAL', $d->current_approval_level);
+
+        return $d->current_approval_level;
+    }
+}
