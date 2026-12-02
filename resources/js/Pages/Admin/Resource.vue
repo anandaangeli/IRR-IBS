@@ -3,9 +3,10 @@ import { computed, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import AdminNav from '../../Components/AdminNav.vue';
+import ApprovalFlow from '../../Components/ApprovalFlow.vue';
 
 defineOptions({ layout: AppLayout });
-const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object });
+const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array });
 
 const q = ref(props.filters.q || '');
 let t;
@@ -22,6 +23,19 @@ function open(row) {
   form.clearErrors();
   form.defaults(row ? Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'password' ? '' : row[f.name] ?? (f.type === 'checkbox' ? false : '')])) : blank()).reset();
 }
+function addFor(permitId) { open(null); form.defaults({ ...blank(), permit_id: permitId }).reset(); }
+// Matrix approval: gabungkan "Tipe" + "Level" jadi satu pilihan "Langkah"
+const isMatrix = computed(() => props.resource === 'approvals');
+const formFields = computed(() => (isMatrix.value ? props.config.fields.filter((f) => !['type', 'lvl_approval'].includes(f.name)) : props.config.fields));
+const langkahOptions = [
+  { v: 'CHECKER1|1', l: 'Checker 1' }, { v: 'CHECKER2|1', l: 'Checker 2' },
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ v: `APPROVAL|${n}`, l: `Approval tahap ${n}` })),
+  { v: 'CC|1', l: 'CC (hanya terima salinan email)' },
+];
+const langkah = computed({
+  get: () => (form.type ? `${form.type}|${form.lvl_approval || 1}` : ''),
+  set: (v) => { const [t, l] = v ? v.split('|') : ['', '']; form.type = t; form.lvl_approval = l ? Number(l) : ''; },
+});
 const done = { preserveScroll: true, onSuccess: () => (editing.value = null) };
 const save = () => (editing.value === 'new' ? form.post(`/admin/${props.resource}`, done) : form.put(`/admin/${props.resource}/${editing.value}`, done));
 const remove = (id) => router.delete(`/admin/${props.resource}/${id}`, { preserveScroll: true, onFinish: () => (confirmDelete.value = null) });
@@ -38,7 +52,8 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
   <input v-model="q" placeholder="Cari" aria-label="Cari" class="field mb-4 !w-72" />
   <div v-if="$page.props.errors.delete" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ $page.props.errors.delete }}</div>
 
-  <div class="card overflow-x-auto">
+  <ApprovalFlow v-if="matrix" :matrix="matrix" @edit="open" @add="addFor" @remove="remove" />
+  <div v-else class="card overflow-x-auto">
     <table class="w-full text-left text-sm">
       <thead class="border-b border-line text-mute"><tr><th v-for="f in listFields" :key="f.name" class="px-4 py-3">{{ f.label }}</th><th class="px-4 py-3"></th></tr></thead>
       <tbody class="divide-y divide-line">
@@ -56,14 +71,19 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
       </tbody>
     </table>
   </div>
-  <div v-if="rows.last_page > 1" class="mt-4 flex flex-wrap gap-1.5">
+  <div v-if="!matrix && rows.last_page > 1"class="mt-4 flex flex-wrap gap-1.5">
     <Link v-for="l in rows.links" :key="l.label" :href="l.url || ''" class="rounded px-3 py-1 text-sm" :class="l.active ? 'bg-ink text-white' : 'border border-line bg-white'" preserve-scroll><span v-html="l.label" /></Link>
   </div>
 
   <div v-if="editing" class="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto bg-ink/50 p-4" @click.self="editing = null">
     <form class="card my-8 w-full max-w-lg space-y-3 p-6" @submit.prevent="save">
       <h3 class="text-base font-semibold">{{ editing === 'new' ? 'Tambah' : 'Ubah' }} {{ config.title.toLowerCase() }}</h3>
-      <div v-for="f in config.fields" :key="f.name">
+      <div v-if="isMatrix">
+        <label class="label" for="f-langkah">Langkah</label>
+        <select id="f-langkah" v-model="langkah" class="field"><option value="">Pilih</option><option v-for="o in langkahOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
+        <p v-if="form.errors.type || form.errors.lvl_approval" class="mt-1 text-sm text-brand-dark">{{ form.errors.type || form.errors.lvl_approval }}</p>
+      </div>
+      <div v-for="f in formFields" :key="f.name">
         <label v-if="f.type === 'checkbox'" class="flex items-center gap-2 text-sm"><input v-model="form[f.name]" type="checkbox" class="accent-brand" /> {{ f.label }}</label>
         <template v-else>
           <label class="label" :for="`f-${f.name}`">{{ f.label }}</label>

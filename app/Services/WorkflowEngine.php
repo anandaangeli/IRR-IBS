@@ -77,9 +77,16 @@ class WorkflowEngine
     /** Dokumen aktif yang saat ini menunggu tindakan user (kirim / setujui / tolak). */
     public function queue(User $u, ?int $limit = null)
     {
-        return IrrDocument::with('site:site_id,site_name')->where('status', '!=', 'APPROVED')->latest('id')->limit(200)->get()
+        // Saring di database dulu: dokumen buatan user, atau dokumen produk tempat user terdaftar di approval matrix.
+        // Lalu dibaca bertahap (tanpa batas jumlah) agar dokumen lama yang masih menunggu tidak terlewat.
+        $permits = ApprovalConfig::active()->where('nik', $u->nik)->pluck('permit_id')->unique()->all();
+
+        return IrrDocument::with('site:site_id,site_name', 'permit')->where('status', '!=', 'APPROVED')
+            ->where(fn ($q) => $q->where('created_by', $u->id)
+                ->orWhere(fn ($w) => $w->whereIn('permit_id', $permits)->where('status', '!=', 'DRAFT')))
+            ->latest('id')->lazy(200)
             ->filter(fn ($d) => array_intersect($this->actions($d, $u), ['submit', 'approve', 'reject']))
-            ->when($limit, fn ($c) => $c->take($limit))->values();
+            ->when($limit, fn ($c) => $c->take($limit))->values()->collect();
     }
 
     /** Nama pihak yang sedang ditunggu untuk bertindak pada dokumen. */
@@ -179,10 +186,18 @@ class WorkflowEngine
         });
     }
 
+    public const REASON_MESSAGE = 'Alasan penolakan wajib diisi dengan kalimat yang jelas (minimal 5 huruf atau angka, bukan hanya simbol).';
+
+    /** Alasan harus memuat minimal 5 huruf/angka; titik, spasi, atau simbol saja tidak cukup. */
+    public static function isMeaningfulReason(?string $reason): bool
+    {
+        return preg_match_all('/[\p{L}\p{N}]/u', (string) $reason) >= 5;
+    }
+
     public function reject(IrrDocument $doc, User $user, string $reason): IrrDocument
     {
-        if (trim($reason) === '') {
-            throw new DomainException('Alasan penolakan wajib diisi.');
+        if (! self::isMeaningfulReason($reason)) {
+            throw new DomainException(self::REASON_MESSAGE);
         }
 
         return $this->tx($doc, function (IrrDocument $d) use ($user, $reason) {

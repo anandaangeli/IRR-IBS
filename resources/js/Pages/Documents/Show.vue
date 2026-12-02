@@ -144,9 +144,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       <!-- Gerbang tinjau: P&L dan berkas baru tampil setelah Tinjau -->
       <section v-if="gated" class="card p-6 text-center">
         <h2 class="card-title">Dokumen menunggu tinjauan Anda</h2>
-        <p class="mb-4 text-sm text-mute">Lembar P&amp;L dan berkas pendukung tampil setelah Anda menekan Tinjau.</p>
+        <p class="mb-4 text-sm text-mute">Lembar P&amp;L dan berkas pendukung tampil setelah Anda menekan Tinjau. Tombol Tolak dan Setujui muncul sesudahnya.</p>
         <div class="flex justify-center gap-2">
-          <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
           <button class="btn-primary" @click="reviewed = true">Tinjau</button>
         </div>
       </section>
@@ -194,22 +193,22 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
 
         <!-- Tampilan baca: meniru lembar P&L cetak -->
         <div v-else class="overflow-hidden rounded border border-line">
-          <div class="grid md:grid-cols-3 md:divide-x md:divide-line">
+          <div class="grid md:grid-cols-[26fr_40fr_34fr] md:divide-x md:divide-line [&>*]:min-w-0">
             <div>
-              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Site Information</h3>
-              <dl class="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-base">
-                <div v-for="[l, v, wide] in siteRows" :key="l" :class="wide ? 'col-span-2' : ''"><dt class="text-sm text-mute">{{ l }}</dt><dd class="mt-0.5">{{ v }}</dd></div>
+              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Site Information</h3>
+              <dl class="grid grid-cols-2 gap-x-3 gap-y-2 px-4 py-3 text-sm">
+                <div v-for="[l, v, wide] in siteRows" :key="l" :class="wide ? 'col-span-2' : ''"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words">{{ v }}</dd></div>
               </dl>
             </div>
             <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Technical Information</h3>
-              <div class="py-2 pl-0.5 pr-4 text-base">
-                <div class="rich py-1" v-html="technicalView || '-'"></div>
+              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Technical Information</h3>
+              <div class="min-w-0 px-3 py-2">
+                <div class="rich break-words py-1" v-html="technicalView || '-'"></div>
               </div>
             </div>
             <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-paper px-4 py-2.5 text-base font-semibold">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
-              <div class="px-4 py-2 text-base">
+              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
+              <div class="px-4 py-2 text-sm">
                 <div v-for="(x, i) in doc.financial_info?.extra || []" :key="`x${i}`" class="kv"><span>{{ x.title }}</span><span class="tabular-nums">{{ show(x.value) }}</span></div>
                 <p v-if="!doc.financial_info?.extra?.length" class="py-1 text-mute">-</p>
                 <div class="mt-3 rounded border border-ink px-3 py-1">
@@ -218,7 +217,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
               </div>
             </div>
           </div>
-          <div class="border-t border-line px-4 py-3 text-base">
+          <div class="border-t border-line px-4 py-3 text-sm">
             <div class="font-semibold">Notes</div>
             <div class="rich mt-1" v-html="doc.footnote || '-'"></div>
           </div>
@@ -230,9 +229,9 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <h2 class="card-title">Summary Review dan Pre-IRR</h2>
         <ol class="space-y-4 text-sm">
           <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.<div class="mt-2"><a :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak Pre-IRR</a></div></li>
-          <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><input type="file" accept="application/pdf" class="text-sm" @change="uploadParaf" /></div></li>
+          <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><input type="file" accept="application/pdf" class="block w-full max-w-full truncate text-xs" @change="uploadParaf" /></div></li>
         </ol>
-        <p v-if="parafFile" class="mt-4 flex items-center gap-1.5 text-sm text-emerald-700"><Check class="h-4 w-4" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="btn-ghost ml-2 !px-3 !py-1">Lihat</a><a :href="`/attachments/${parafFile.id}/download`" class="btn-ghost ml-1 !px-3 !py-1">Unduh</a></p>
+        <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="btn-ghost ml-2 !px-3 !py-1">Lihat</a><a :href="`/attachments/${parafFile.id}/download`" class="btn-ghost ml-1 !px-3 !py-1">Unduh</a></p>
         <p v-else class="mt-4 text-sm text-mute">Tombol Kirim muncul setelah Summary Review diunggah.</p>
       </section>
 
@@ -240,7 +239,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       <section v-for="g in fileGroups" :key="g.key" class="card p-6">
         <h2 class="card-title">{{ g.title }}</h2>
         <ul class="divide-y divide-line text-sm">
-          <li v-for="a in g.files" :key="a.id" class="py-2">
+          <li v-for="a in g.files" :key="a.id" class="min-w-0 py-2">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_12rem_4.5rem_11rem]">
               <span class="flex min-w-0 items-center gap-2 font-medium"><FileText class="h-4 w-4 shrink-0 text-mute" /><span class="truncate" :title="a.original_name">{{ a.original_name }}</span><span v-if="a.version > 1" class="rounded bg-paper px-1.5 text-xs font-normal text-mute">v{{ a.version }}</span></span>
               <span class="order-3 col-span-2 pl-6 text-mute sm:order-none sm:col-span-1 sm:pl-0">{{ required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type }}<span v-if="a.uploader" class="block text-xs">oleh {{ a.uploader.name }}, {{ fmt(a.created_at) }}</span></span>
@@ -262,11 +261,11 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
         <div v-if="!isApprover && has('upload') && Object.keys(required).length" class="mt-4 border-t border-line pt-4 text-sm">
           <p class="mb-2 text-mute">Ganti berkas wajib (menjadi versi baru):</p>
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type"><span class="label !text-xs !text-mute">{{ label }}</span><input type="file" class="w-full text-sm" @change="upload(type, $event)" /></div></div>
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ label }}</span><input type="file" class="block w-full max-w-full truncate text-xs" @change="upload(type, $event)" /></div></div>
         </div>
         <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
           <label class="label" for="extra">Tambah berkas pendukung (opsional)</label>
-          <input id="extra" type="file" multiple class="w-full text-sm" @change="addExtra" />
+          <input id="extra" type="file" multiple class="block w-full max-w-full truncate text-xs" @change="addExtra" />
         </div>
       </section>
     </div>
@@ -341,6 +340,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <div v-if="modal !== 'submit'" class="mt-4 text-left">
           <label class="label" for="why">{{ modal === 'reject' ? 'Alasan penolakan (wajib)' : 'Catatan (opsional)' }}</label>
           <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" autofocus />
+          <p v-if="modal === 'reject'" class="mt-1 text-xs text-mute">Tulis alasan yang jelas, minimal 5 huruf atau angka.</p>
+          <p v-if="errors.reason" role="alert" class="mt-1 text-sm text-brand-dark">{{ errors.reason }}</p>
         </div>
         <p v-if="errors.action" role="alert" class="mt-3 rounded border border-brand/40 bg-brand-soft px-3 py-2 text-sm text-brand-dark">{{ errors.action }}</p>
         <div class="mt-5 flex justify-center gap-3">

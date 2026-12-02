@@ -6,7 +6,7 @@ services:
       APP_NAME: IRR Document Management
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_URL: http://localhost:8081
+      APP_URL: ${APP_PUBLIC_URL:-http://localhost:8081}
       APP_KEY: ${APP_KEY:?isi APP_KEY di .env}
       DB_CONNECTION: mysql
       DB_HOST: db

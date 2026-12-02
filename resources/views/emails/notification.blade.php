@@ -1,93 +1,84 @@
-<html><head>
+@php
+    $statusLabel = [
+        'DRAFT' => 'Draft', 'VERIF_1' => 'Verifikasi 1', 'VERIF_2' => 'Verifikasi 2', 'PRE_APPROVED_PARAF' => 'Siap dikirim',
+        'IN_APPROVAL' => 'Dalam approval', 'APPROVED' => 'Disetujui', 'REVISION_REQUIRED' => 'Perlu revisi',
+    ][$doc->status] ?? $doc->status;
+    $statusColor = [
+        'APPROVED' => ['#047857', '#ecfdf5'], 'REVISION_REQUIRED' => ['#b91c1c', '#fef2f2'], 'IN_APPROVAL' => ['#1d4ed8', '#eff6ff'],
+    ][$doc->status] ?? ['#92400e', '#fffbeb'];
+    $rows = [
+        'Nomor dokumen' => $doc->document_no,
+        'Site' => $site,
+        'Produk' => $doc->permit?->permit_desc ?? $doc->permit_id,
+        'Jenis' => $doc->irr_type === 'RENEWAL' ? 'Renewal' : 'New',
+        'Diproses oleh' => $by,
+    ];
+@endphp
+<!DOCTYPE html>
+<html lang="id">
+<head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>IRR Notification</title>
 </head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;">
+    <tr>
+        <td align="center" style="padding:24px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">
 
-<body style="margin:0;padding:0;background-color:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
-
-<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f4">
-    <tbody><tr>
-        <td align="center" style="padding:30px 15px;">
-
-            <table width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="border-radius:8px;overflow:hidden;">
-
-                <!-- Header -->
-                <tbody><tr>
-                    <td style="background-color:#0b5394;padding:20px;">
-                        <h2 style="margin:0;color:#ffffff;font-size:18px;">
-                            [IRR] Permintaan Tindak Lanjut Dokumen
-                        </h2>
+                <tr>
+                    <td style="padding:18px 24px;border-bottom:3px solid #c8102e;">
+                        <div style="font-size:12px;letter-spacing:1px;color:#6b7280;">IRR &middot; INTEGRATED READINESS REVIEW</div>
+                        <div style="margin-top:4px;font-size:18px;font-weight:bold;color:#111827;">Notifikasi dokumen IRR</div>
                     </td>
                 </tr>
 
-                <!-- Body -->
                 <tr>
-                    <td style="padding:30px;color:#333333;font-size:14px;line-height:1.7;">
+                    <td style="padding:24px;font-size:14px;line-height:1.6;">
+                        <p style="margin:0 0 12px;">Yth. Bapak/Ibu,</p>
+                        <p style="margin:0 0 20px;">{!! nl2br(e($what)) !!}</p>
 
-                        <p>Yth. Bapak/Ibu,</p>
-
-                        <p>
-                            {{ $what }}<br>
-                            Silakan login ke aplikasi IRR atau <a href="{{ $url }}">klik di sini</a> untuk membuka dokumen.
-                        </p>
-
-                        <h3 style="margin-top:25px;color:#744700;font-size:15px;">
-                            Detail Dokumen
-                        </h3>
-
-                        <table width="100%" cellpadding="6" cellspacing="0" border="0" style="font-size:14px;">
-                            <tbody>
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;">
                             <tr>
-                                <td width="180"><strong>Nomor Dokumen</strong></td>
-                                <td>: {{ $doc->document_no }}</td>
+                                <td bgcolor="#c8102e" style="background:#c8102e;border-radius:6px;">
+                                    <a href="{{ $url }}" style="display:inline-block;padding:11px 24px;font-size:14px;font-weight:bold;color:#ffffff !important;text-decoration:none !important;"><font color="#ffffff"><span style="color:#ffffff !important;">Buka dokumen</span></font></a>
+                                </td>
                             </tr>
-                            <tr>
-                                <td><strong>Site</strong></td>
-                                <td>: {{ $site }}</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Jenis</strong></td>
-                                <td>: {{ $doc->irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Diproses Oleh</strong></td>
-                                <td>: {{ $by }}</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Status</strong></td>
-                                <td>: {{ $doc->status }}</td>
-                            </tr>
-                            </tbody>
                         </table>
-                        <br>
 
-                        <p>
-                            Jika ada pertanyaan atau kendala sistem, silakan hubungi tim terkait.
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:6px;font-size:14px;">
+                            @foreach ($rows as $label => $value)
+                                <tr>
+                                    <td width="38%" valign="top" style="padding:9px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;">{{ $label }}</td>
+                                    <td valign="top" style="padding:9px 12px;border-bottom:1px solid #e5e7eb;font-weight:bold;word-break:break-word;">{{ $value }}</td>
+                                </tr>
+                            @endforeach
+                            <tr>
+                                <td width="38%" valign="top" style="padding:9px 12px;color:#6b7280;">Status</td>
+                                <td valign="top" style="padding:9px 12px;">
+                                    <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:bold;color:{{ $statusColor[0] }};background:{{ $statusColor[1] }};">{{ $statusLabel }}</span>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <p style="margin:20px 0 0;font-size:12px;color:#6b7280;">
+                            Tombol tidak berfungsi? Salin tautan ini ke browser:<br>
+                            <a href="{{ $url }}" style="color:#1d4ed8;word-break:break-all;">{{ $url }}</a>
                         </p>
-
-                        <p>
-                            <br>
-                            Terima kasih,<br>
-                            <br>
-                            <strong>IRR - Integrated Readiness Review</strong>
-                        </p>
-
                     </td>
                 </tr>
 
-                <!-- Footer -->
                 <tr>
-                    <td style="background:#f0f0f0;padding:12px;text-align:center;font-size:12px;color:#777;">
-                        *** Email ini dikirim otomatis oleh sistem IRR. Mohon tidak membalas. ***<br>
-                        <br>
-                        Copyright © {{ date('Y') }} PT. Infrastruktur Bisnis Sejahtera. All rights reserved.
+                    <td style="padding:14px 24px;background:#f9fafb;border-top:1px solid #e5e7eb;border-radius:0 0 8px 8px;font-size:12px;line-height:1.5;color:#6b7280;text-align:center;">
+                        Email ini dikirim otomatis oleh sistem IRR. Mohon tidak membalas.<br>
+                        &copy; {{ date('Y') }} PT. Infrastruktur Bisnis Sejahtera. All rights reserved.
                     </td>
                 </tr>
 
-            </tbody></table>
-
+            </table>
         </td>
     </tr>
-</tbody></table>
-
-</body></html>
+</table>
+</body>
+</html>

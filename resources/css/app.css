@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-    html { font-size: 106.25%; }
+    html { font-size: 100%; }
     body { @apply bg-paper font-sans text-ink antialiased; }
     :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
 }
@@ -23,15 +23,18 @@
 }
 
 /* Teks kaya (CKEditor) di tampilan baca */
-.rich p { margin: 0 0 .35rem; }
+.rich p { margin: 0 0 3px; }
 .rich ul { list-style: disc; padding-left: 1.5rem; } .rich ol { list-style: decimal; padding-left: 1.5rem; }
-.rich table { border-collapse: collapse; } .rich td, .rich th { border: 1px solid #999; padding: 2px 6px; }
+.rich { font-family: Calibri, Arial, sans-serif; font-size: .8125rem; line-height: 1.35; overflow-wrap: break-word; }
+.rich figure { margin: 0 0 .35rem; max-width: 100%; overflow-x: auto; }
+.rich table { border-collapse: collapse; width: auto; max-width: 100%; }
+.rich td, .rich th { border: 1px solid #000; padding: 1px 5px; overflow-wrap: normal; vertical-align: top; }
 .rich .indent-1 { margin-left: 2rem; } .rich .indent-2 { margin-left: 4rem; } .rich .indent-3 { margin-left: 6rem; } .rich .indent-4 { margin-left: 8rem; } .rich .indent-5 { margin-left: 10rem; }
 .ck-editor__editable { min-height: 8rem; }
 
 /* Teks sesudah Tab rata kanan (label kiri, nilai kanan) */
 .tabrow { display: flex; justify-content: space-between; gap: 1rem; }
-.tabrow > span:first-child { flex: 1 1 auto; min-width: 0; } .tabrow > span:not(:first-child) { flex: none; white-space: nowrap; text-align: right; }
+.tabrow > span:first-child { flex: 1 1 auto; min-width: 0; } .tabrow > span:not(:first-child) { flex: 0 0 auto; max-width: 50%; text-align: right; white-space: normal; overflow-wrap: anywhere; }
 
 /* Pop up konfirmasi */
 @keyframes pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }

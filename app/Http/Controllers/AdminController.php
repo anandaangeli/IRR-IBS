@@ -80,8 +80,44 @@ class AdminController extends Controller
 
         return Inertia::render('Admin/Resource', [
             'resource' => $resource, 'filters' => $r->only('q'), 'rows' => $rows,
+            'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
             'config' => ['title' => $d['title'], 'hint' => $d['hint'] ?? null, 'fields' => $d['fields'], 'deletable' => $d['deletable'] ?? true],
         ]);
+    }
+
+    /** Approval matrix dikelompokkan per produk, berurutan sesuai alur dokumen. */
+    private function matrix(?string $q): array
+    {
+        $configs = ApprovalConfig::with('user:nik,name')->get()->groupBy('permit_id');
+        $today = today();
+        $item = fn ($c) => [
+            'id' => $c->id, 'type' => $c->type, 'lvl_approval' => $c->lvl_approval, 'nik' => $c->nik, 'email_approval' => $c->email_approval,
+            'permit_id' => $c->permit_id, 'valid_fr' => $c->valid_fr?->toDateString(), 'valid_to' => $c->valid_to?->toDateString(),
+            'name' => $c->user?->name ?? $c->nik,
+            'state' => match (true) {
+                $c->valid_to && $c->valid_to->lt($today) => 'expired',
+                $c->valid_fr && $c->valid_fr->gt($today) => 'upcoming',
+                default => 'active',
+            },
+        ];
+
+        return MasterPermit::orderBy('permit_id')
+            ->when($q, fn ($w, $v) => $w->where(fn ($x) => $x->where('permit_id', 'like', "%{$v}%")->orWhere('permit_desc', 'like', "%{$v}%")))
+            ->get()->map(function ($p) use ($configs, $item) {
+                $all = $configs->get($p->permit_id, collect());
+                $steps = [];
+                $add = function (string $label, string $role, $rows) use (&$steps, $item) {
+                    $steps[] = ['label' => $label, 'role' => $role, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
+                };
+                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'));
+                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'));
+                foreach ($all->where('type', 'APPROVAL')->groupBy('lvl_approval')->sortKeys() as $lvl => $rows) {
+                    $add("Approval level {$lvl}", 'Menyetujui dokumen; level berikutnya menunggu level ini selesai', $rows);
+                }
+                $add('CC', 'Hanya menerima salinan email, tidak menyetujui', $all->where('type', 'CC'));
+
+                return ['permit_id' => $p->permit_id, 'permit_desc' => $p->permit_desc, 'steps' => $steps];
+            })->all();
     }
 
     public function store(Request $r, string $resource)

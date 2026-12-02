@@ -72,7 +72,8 @@ class NotificationService
         // Mode uji: semua email dialihkan, penerima asli dicantumkan di badan email.
         if ($config['redirect_to']) {
             $asal = $to.($cc ? ', CC: '.implode(', ', $cc) : '');
-            $html = '<p><i>[Uji] Seharusnya untuk: '.e($asal).'</i></p>'.$html;
+            $banner = '<div style="margin:0;padding:8px 12px;background:#fef3c7;color:#92400e;font:italic 12px Arial,sans-serif;text-align:center;">[Uji] Seharusnya untuk: '.e($asal).'</div>';
+            $html = preg_replace('/<body[^>]*>/i', '$0'.$banner, $html, 1) ?? $banner.$html;
             $to = $config['redirect_to'];
             $cc = [];
         }

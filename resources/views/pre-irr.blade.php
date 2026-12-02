@@ -93,7 +93,7 @@
                 <td style="border-top:2px solid #000; text-align:center">
                     <b>Prepared by</b><br>
                     @if ($signers->isNotEmpty())
-                        <div style="width:200px; margin:4px auto">{!! \App\Support\Code128::svg($doc->document_no.' PREP '.$doc->creator->nik) !!}</div>
+                        <div style="width:110px; margin:4px auto">{!! \App\Support\QrSign::svg(\App\Support\QrSign::url($doc->id, 'prep'), 110) !!}</div>
                     @endif
                     <b>{{ $doc->creator->name }}</b>
                 </td>
@@ -105,8 +105,8 @@
         <table style="margin-top:14px; table-layout:fixed"><tr>
             @foreach ($signers as $h)
                 <td style="border:1px solid #000; padding:6px; text-align:center; vertical-align:top">
-                    <div style="font-size:11px">Approved, Level {{ (int) str_replace('APPROVAL_LVL_', '', $h->stage) }}</div>
-                    <div style="margin:4px 0">{!! \App\Support\Code128::svg($doc->document_no.' L'.(int) str_replace('APPROVAL_LVL_', '', $h->stage).' '.$h->user->nik) !!}</div>
+                    <div style="font-size:11px">Approved by system</div>
+                    <div style="width:110px; margin:4px auto">{!! \App\Support\QrSign::svg(\App\Support\QrSign::url($doc->id, $h->id), 110) !!}</div>
                     <b>{{ $h->user->name }}</b><br><span style="font-size:11px">{{ \Illuminate\Support\Carbon::parse($h->acted_at)->format('d/m/Y H:i') }}</span>
                 </td>
             @endforeach

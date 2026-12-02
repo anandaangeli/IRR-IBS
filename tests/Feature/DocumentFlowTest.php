@@ -46,6 +46,9 @@ class DocumentFlowTest extends TestCase
 
         $this->as('111002')->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('actions', ['edit', 'submit', 'reject']));
         $this->post("/documents/{$doc->id}/reject", ['reason' => ''])->assertSessionHasErrors('reason');
+        foreach (['.', '...', '  - ', '!!??', 'ok'] as $bad) {
+            $this->post("/documents/{$doc->id}/reject", ['reason' => $bad])->assertSessionHasErrors('reason');
+        }
         $this->post("/documents/{$doc->id}/reject", ['reason' => 'kurang lengkap']);
         $this->assertSame('REVISION_REQUIRED', $doc->refresh()->status);
 
@@ -201,7 +204,7 @@ class DocumentFlowTest extends TestCase
         }
         $this->assertSame('APPROVED', $doc->refresh()->status);
 
-        $this->as('111001')->get("/documents/{$doc->id}/pre-irr?final=1")->assertOk()->assertSee('<svg', false)->assertSee('Approved, Level 5')->assertSee('<svg', false);
+        $this->as('111001')->get("/documents/{$doc->id}/pre-irr?final=1")->assertOk()->assertSee('<svg', false)->assertSee('Approved by system')->assertSee('<svg', false);
         $this->as('111009')->get("/documents/{$doc->id}/pre-irr?final=1")->assertOk();
         $this->as('111000')->get("/documents/{$doc->id}/pre-irr?final=1")->assertForbidden();
     }

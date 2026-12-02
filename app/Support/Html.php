@@ -32,6 +32,6 @@ class Html
         $out = $san->sanitize($s);
 
         return $tabs ? preg_replace_callback('#<p([^>]*)>(.*?)</p>#su', fn ($m) => str_contains($m[2], self::TAB)
-            ? "<p{$m[1]}><span class=\"tabrow\"><span>".implode('</span><span>', array_map(fn ($x) => preg_replace('/^[\s\x{00a0}]+|[\s\x{00a0}]+$/u', '', $x), explode(self::TAB, $m[2]))).'</span></span></p>' : $m[0], $out) : $out;
+            ? "<p{$m[1]}><span class=\"tabrow\"><span>".implode('</span><span>', array_map(fn ($x) => preg_replace('/^[\s\x{00a0}]+|[\s\x{00a0}]+$/u', '', $x), preg_split('/[\s\x{00a0}]*\x{2003}[\s\x{00a0}\x{2003}]*/u', $m[2]))).'</span></span></p>' : $m[0], $out) : $out;
     }
 }

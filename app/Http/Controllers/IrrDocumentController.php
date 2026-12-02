@@ -11,6 +11,7 @@ use App\Services\DocumentNumberService;
 use App\Services\WorkflowEngine;
 use DomainException;
 use App\Support\Html;
+use App\Support\QrSign;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -177,7 +178,11 @@ class IrrDocumentController extends Controller
 
     public function reject(Request $r, IrrDocument $document)
     {
-        $reason = $r->validate(['reason' => 'required|string|max:2000'])['reason'];
+        $reason = $r->validate(['reason' => ['required', 'string', 'max:2000', function ($attr, $v, $fail) {
+            if (! \App\Services\WorkflowEngine::isMeaningfulReason($v)) {
+                $fail(\App\Services\WorkflowEngine::REASON_MESSAGE);
+            }
+        }]])['reason'];
 
         return $this->run(fn () => $this->wf->reject($document, $r->user(), $reason), 'Dokumen ditolak.');
     }
@@ -226,6 +231,22 @@ class IrrDocumentController extends Controller
             'doc' => $document->load('permit', 'site', 'creator'),
             'signers' => $final ? $document->histories()->with('user')->where('action', 'APPROVE')->where('stage', 'like', 'APPROVAL_LVL_%')->get() : collect(),
         ]);
+    }
+
+    /** Halaman publik hasil pindai QR: siapa menandatangani dokumen ini, sebagai apa, dan kapan. Tanpa NIK. */
+    public function verify(IrrDocument $document, string $signer, string $sig)
+    {
+        abort_unless(hash_equals(QrSign::sig($document->id, $signer), $sig), 403);
+        $document->load('permit', 'site', 'creator');
+        if ($signer === 'prep') {
+            abort_unless($document->status === 'APPROVED', 404);
+            [$name, $role, $at] = [$document->creator->name, 'Prepared by (pembuat)', $document->created_at];
+        } else {
+            $h = $document->histories()->with('user')->where('action', 'APPROVE')->where('stage', 'like', 'APPROVAL_LVL_%')->findOrFail($signer);
+            [$name, $role, $at] = [$h->user->name, 'Approved by system', $h->acted_at];
+        }
+
+        return view('verify', ['doc' => $document, 'name' => $name, 'role' => $role, 'at' => $at]);
     }
 
     public function download(IrrAttachment $attachment)

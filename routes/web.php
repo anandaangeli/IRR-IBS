@@ -8,6 +8,9 @@ use App\Http\Controllers\IrrReportController as Report;
 use App\Http\Controllers\IrrDocumentController as Doc;
 use Illuminate\Support\Facades\Route;
 
+// Verifikasi tanda tangan dari QR di dokumen cetak: publik, tapi hanya tautan dengan tanda tangan HMAC yang benar yang terbuka.
+Route::get('/v/{document}/{signer}/{sig}', [Doc::class, 'verify'])->name('verify');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'show'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);

@@ -79,15 +79,15 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
       </div>
     </section>
 
-    <section class="space-y-4">
+    <section class="min-w-0 space-y-4">
       <div v-if="form.irr_type === 'NEW'" class="card p-6 text-sm text-mute">IRR New tidak perlu mengunggah berkas wajib di sini. Datanya diisi lewat form tersendiri.</div>
       <div v-else class="card space-y-3 p-6">
         <h2 class="card-title !mb-0">Berkas pendukung</h2>
         <p class="text-sm text-mute">Ketiganya wajib. PDF, Excel, Word, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
-        <label v-for="(label, type) in required" :key="type" class="block cursor-pointer rounded border border-dashed border-line px-4 py-3 text-sm hover:border-ink"
+        <label v-for="(label, type) in required" :key="type" class="block min-w-0 cursor-pointer rounded border border-dashed border-line px-4 py-3 text-sm hover:border-ink"
           :class="form.files[type] ? 'border-solid bg-paper' : ''" @dragover.prevent @drop.prevent="drop(type, $event)">
           <span class="font-medium">{{ label }}</span>
-          <span class="mt-0.5 flex items-center gap-1.5" :class="form.files[type] ? 'text-ink' : 'text-mute'"><Paperclip class="h-3.5 w-3.5" />{{ form.files[type]?.name || 'Seret berkas ke sini atau klik' }}</span>
+          <span class="mt-0.5 flex min-w-0 items-center gap-1.5" :class="form.files[type] ? 'text-ink' : 'text-mute'"><Paperclip class="h-3.5 w-3.5 shrink-0" /><span class="min-w-0 truncate" :title="form.files[type]?.name">{{ form.files[type]?.name || 'Seret berkas ke sini atau klik' }}</span></span>
           <input type="file" class="sr-only" @change="setFile(type, $event.target.files[0])" />
           <span v-if="form.errors[`files.${type}`]" class="mt-1 block text-brand-dark">{{ form.errors[`files.${type}`] }}</span>
         </label>
@@ -96,7 +96,7 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
         <h2 class="card-title !mb-0">Berkas tambahan</h2>
         <p class="text-sm text-mute">Opsional. Tambahkan berkas pendukung lain jika ada.</p>
         <ul v-if="form.extra.length" class="divide-y divide-line text-sm">
-          <li v-for="(f, i) in form.extra" :key="i" class="flex items-center justify-between py-1.5"><span class="flex items-center gap-1.5"><Paperclip class="h-3.5 w-3.5 text-mute" />{{ f.name }}</span><button type="button" class="text-mute hover:text-brand-dark" @click="form.extra.splice(i, 1)">Hapus</button></li>
+          <li v-for="(f, i) in form.extra" :key="i" class="flex min-w-0 items-center justify-between gap-3 py-1.5"><span class="flex min-w-0 items-center gap-1.5"><Paperclip class="h-3.5 w-3.5 shrink-0 text-mute" /><span class="min-w-0 truncate" :title="f.name">{{ f.name }}</span></span><button type="button" class="shrink-0 text-mute hover:text-brand-dark" @click="form.extra.splice(i, 1)">Hapus</button></li>
         </ul>
         <label class="btn-ghost cursor-pointer">Pilih berkas<input type="file" multiple class="sr-only" @change="addExtra" /></label>
         <p v-for="(m, k) in form.errors" :key="k" v-show="String(k).startsWith('extra')" class="text-sm text-brand-dark">{{ m }}</p>
