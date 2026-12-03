@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sites/search', [Doc::class, 'sites']);
     Route::post('/documents', [Doc::class, 'store']);
     Route::get('/documents/{document}', [Doc::class, 'show']);
+    Route::delete('/documents/{document}', [Doc::class, 'destroy']); // hapus draft (soft delete)
     Route::post('/documents/{document}/attachments', [Doc::class, 'upload']);
     Route::post('/documents/{document}/extra', [Doc::class, 'extra']);
     Route::put('/documents/{document}/site', [Doc::class, 'saveSite']);
@@ -44,6 +45,9 @@ Route::middleware('auth')->group(function () {
         Route::redirect('/', '/admin/settings');
         Route::get('/settings', [AdminController::class, 'settings']);
         Route::put('/settings', [AdminController::class, 'saveSettings']);
+        // Dokumen terhapus; harus di atas /{resource} agar tidak tertangkap CRUD master data
+        Route::get('/trash', [AdminController::class, 'trash']);
+        Route::post('/trash/{id}/restore', [AdminController::class, 'restore']);
         Route::get('/{resource}', [AdminController::class, 'index']);
         Route::post('/{resource}', [AdminController::class, 'store']);
         Route::put('/{resource}/{id}', [AdminController::class, 'update']);

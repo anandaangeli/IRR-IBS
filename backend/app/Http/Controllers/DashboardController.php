@@ -27,7 +27,7 @@ class DashboardController extends Controller
             $mine = ApprovalConfig::active()->where(['type' => 'APPROVAL', 'nik' => $u->nik])->get(['permit_id', 'lvl_approval']);
             $approval = IrrDocument::involving($u)->where('status', 'IN_APPROVAL')
                 ->where(fn ($q) => $mine->each(fn ($c) => $q->orWhere(fn ($w) => $w->where('permit_id', $c->permit_id)->where('current_approval_level', $c->lvl_approval))))
-                ->when($mine->isEmpty(), fn ($q) => $q->whereRaw('1=0'))->count();.
+                ->when($mine->isEmpty(), fn ($q) => $q->whereRaw('1=0'))->count();
         }
 
         // 8 dokumen teratas yang menunggu tindakan user
