@@ -52,7 +52,7 @@ class WorkflowEngine
         $stage = $d->status === 'REVISION_REQUIRED' ? $d->rejected_from_stage : $d->status;
 
         return match (true) {
-            in_array($stage, ['DRAFT', 'VERIF_1']) && in_array($d->status, ['DRAFT', 'REVISION_REQUIRED']) => $can('INITIATOR') && $u->id === $d->created_by ? ['upload', 'submit'] : [],
+            in_array($stage, ['DRAFT', 'VERIF_1']) && in_array($d->status, ['DRAFT', 'REVISION_REQUIRED']) => $can('INITIATOR') && $u->id === $d->created_by ? ['upload', 'submit', ...($d->status === 'DRAFT' ? ['delete'] : [])] : [], // hapus hanya selagi belum pernah dikirim
             $stage === 'VERIF_1' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit', 'reject'] : [],
             $stage === 'VERIF_2' && $d->status === 'REVISION_REQUIRED' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit'] : [],
             $stage === 'VERIF_2' => $can('CHECKER2', 'CHECKER2') ? ['edit', 'paraf', 'print', 'reject'] : [],
@@ -118,6 +118,19 @@ class WorkflowEngine
         } catch (AuthorizationException) {
             return false;
         }
+    }
+
+    // Hapus (soft delete) draft oleh pembuatnya, dicatat di audit log
+    public function delete(IrrDocument $doc, User $user): void
+    {
+        DB::transaction(function () use ($doc, $user) {
+            $d = IrrDocument::lockForUpdate()->findOrFail($doc->id);
+            if (! in_array('delete', $this->actions($d, $user))) {
+                throw new AuthorizationException('Hanya draft milik sendiri yang bisa dihapus.');
+            }
+            AuditLogService::record('DELETE_DOC', "Draft {$d->document_no} dihapus", $d, $d->only(['document_no', 'status']));
+            $d->delete();
+        });
     }
 
     /** Submit / resubmit sesuai posisi dokumen. */

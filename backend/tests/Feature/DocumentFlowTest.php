@@ -33,7 +33,7 @@ class DocumentFlowTest extends TestCase
         $this->as('111003')->post('/documents', $base + ['files' => $files()])->assertForbidden(); // bukan BR
         $this->as('111001')->post('/documents', ['irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors('files.CUSTOMER_REVENUE');
         $this->post('/documents', $base)->assertSessionHasNoErrors()->assertRedirect(); // New: tanpa berkas wajib
-        IrrDocument::query()->delete();
+        IrrDocument::query()->forceDelete(); // kosongkan data tes sampai benar-benar hilang
         $this->post('/documents', $base + ['files' => $files()])->assertRedirect();
         $doc = IrrDocument::first();
         $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->missing('doc.logs')); // log tidak terlihat oleh user biasa

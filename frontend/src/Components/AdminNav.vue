@@ -2,7 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 
 // Tab menu admin: [kode di URL, label]
-const tabs = [['settings', 'Pengaturan alur'], ['sites', 'Site'], ['permits', 'Produk'], ['approvals', 'Approval matrix'], ['users', 'Pengguna']];
+const tabs = [['settings', 'Pengaturan alur'], ['sites', 'Site'], ['permits', 'Produk'], ['approvals', 'Approval matrix'], ['users', 'Pengguna'], ['trash', 'Dokumen terhapus']];
 // Alamat halaman sekarang (tanpa query) untuk menandai tab aktif
 const path = usePage().url.split('?')[0];
 </script>

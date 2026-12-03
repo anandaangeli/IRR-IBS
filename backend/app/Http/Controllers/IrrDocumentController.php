@@ -133,6 +133,15 @@ class IrrDocumentController extends Controller
     }
 
     // Unggah satu berkas wajib
+    // Hapus draft lalu kembali ke daftar dokumen
+    public function destroy(Request $r, IrrDocument $document)
+    {
+        $this->wf->delete($document, $r->user());
+
+        return redirect('/documents')->with('success', "Draft {$document->document_no} dihapus.");
+    }
+
+    // Unggah satu berkas wajib
     public function upload(Request $r, IrrDocument $document)
     {
         abort_unless(in_array('upload', $this->wf->actions($document, $r->user())), 403);
@@ -268,7 +277,7 @@ class IrrDocumentController extends Controller
     // Unduh lampiran, dicatat di audit log
     public function download(IrrAttachment $attachment)
     {
-        abort_unless($attachment->document->isInvolving(request()->user()), 403);
+        abort_unless($attachment->document?->isInvolving(request()->user()), 403); // null = dokumen sudah dihapus
         AuditLogService::record('DOWNLOAD_FILE', "Unduh {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 
         return Storage::disk('local')->download($attachment->file_path, $attachment->original_name);
@@ -277,7 +286,7 @@ class IrrDocumentController extends Controller
     /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
     public function view(IrrAttachment $attachment)
     {
-        abort_unless($attachment->document->isInvolving(request()->user()), 403);
+        abort_unless($attachment->document?->isInvolving(request()->user()), 403);
         AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 
         return Storage::disk('local')->response($attachment->file_path, $attachment->original_name, ['Content-Type' => $attachment->mime_type]);
