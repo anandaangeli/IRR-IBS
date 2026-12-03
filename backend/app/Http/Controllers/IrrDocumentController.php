@@ -1,0 +1,333 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\IrrAttachment;
+use App\Models\IrrDocument;
+use App\Models\MasterPermit;
+use App\Models\MasterSite;
+use App\Services\AuditLogService;
+use App\Services\DocumentNumberService;
+use App\Services\WorkflowEngine;
+use DomainException;
+use App\Support\Html;
+use App\Support\QrSign;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+
+// Mengurus dokumen IRR: daftar, buat, lihat, unggah berkas, dan tombol aksi alur (submit/approve/reject)
+class IrrDocumentController extends Controller
+{
+    // Jenis berkas wajib (kode => nama tampilan)
+    public const REQUIRED = [
+        'CUSTOMER_REVENUE' => 'Customer and Revenue Projection',
+        'LAYOUT_BUILDING' => 'Layout Building',
+        'ANTENNA_POLE' => 'Data Antenna & Pole Existing',
+    ];
+
+    // Kolom site yang disalin dari master ke dokumen
+    private const SITE_FIELDS = ['site_name', 'address', 'region', 'building_type', 'total_floor', 'building_tower_count'];
+
+    private const SITE_RULES = [
+        'site_info.site_name' => 'nullable|string|max:255', 'site_info.address' => 'nullable|string|max:1000',
+        'site_info.region' => 'nullable|string|max:100', 'site_info.building_type' => 'nullable|string|max:100',
+        'site_info.total_floor' => 'nullable|integer|min:0', 'site_info.building_tower_count' => 'nullable|integer|min:0',
+    ];
+
+    // Aturan unggah: jenis berkas yang diizinkan dan maksimal 10 MB
+    private const FILE_RULE = 'file|mimes:pdf,xls,xlsx,csv,doc,docx,jpg,jpeg,png,gif,webp|max:10240';
+
+    public function __construct(private WorkflowEngine $wf) {}
+
+    /** Berkas wajib hanya untuk Renewal; New memakai form tersendiri. */
+    private function requiredFor(?string $irrType): array
+    {
+        return $irrType === 'RENEWAL' ? self::REQUIRED : [];
+    }
+
+    // Daftar dokumen milik user, bisa dicari dan difilter, 15 per halaman
+    public function index(Request $r)
+    {
+        $docs = IrrDocument::involving($r->user())->with('site:site_id,site_name', 'creator:id,name')
+            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => $w->where('document_no', 'like', "%{$v}%")->orWhere('site_id', 'like', "%{$v}%")))
+            ->when($r->status, fn ($q, $v) => $q->where('status', $v))
+            ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
+            ->latest('id')->paginate(15)->withQueryString();
+
+        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('q', 'status', 'type')]);
+    }
+
+    // Form buat dokumen baru
+    public function create()
+    {
+        return Inertia::render('Documents/Create', [
+            'permits' => MasterPermit::where('is_active', true)->get(['permit_id', 'permit_desc']),
+            'required' => self::REQUIRED,
+        ]);
+    }
+
+    // Field wajib di kotak hasil Financial Summary. //
+    private const FIN_REQUIRED = ['irr', 'npv', 'ebitda_margin', 'payback_year'];
+
+    // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
+    public function store(Request $r)
+    {
+        $rules = self::SITE_RULES + [
+            'permit_id' => 'required|exists:master_permits,permit_id',
+            'site_id' => 'required|exists:master_sites,site_id',
+            'irr_type' => 'required|in:NEW,RENEWAL',
+        ];
+        foreach (self::REQUIRED as $type => $_) {
+            $rules["files.$type"] = ($r->irr_type === 'RENEWAL' ? 'required|' : 'nullable|').self::FILE_RULE;
+        }
+        $rules['extra'] = 'nullable|array|max:10';
+        $rules['extra.*'] = self::FILE_RULE;
+        $data = $r->validate($rules);
+
+        $doc = DB::transaction(function () use ($data, $r) {
+            $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
+            $master = MasterSite::where('site_id', $data['site_id'])->first()->only(self::SITE_FIELDS);
+            $doc->update(['site_info' => array_merge($master, $data['site_info'] ?? [])]);
+            foreach ($data['files'] ?? [] as $type => $file) {
+                $this->attach($doc, $type, $file);
+            }
+            foreach ($data['extra'] ?? [] as $file) {
+                $this->attach($doc, 'OTHER', $file);
+            }
+
+            return $doc;
+        });
+
+        return redirect("/documents/{$doc->id}")->with('success', "Dokumen {$doc->document_no} dibuat.");
+    }
+
+    // Halaman detail dokumen; hanya untuk user yang terlibat
+    public function show(IrrDocument $document)
+    {
+        abort_unless($document->isInvolving(request()->user()), 403);
+        $document->load('permit', 'site', 'creator:id,name', 'attachments.uploader:id,name,role', 'histories.user:id,name,role');
+        if (request()->user()->role === 'ADMIN') {
+            $document->load('logs'); // jejak aktivitas hanya untuk tim internal (Admin)
+        }
+        $t = $document->technical_info ?? [];
+        $t['others'] = Html::rich(is_string($t['others'] ?? null) ? $t['others'] : '');
+        $document->technical_info = $t; // hanya untuk tampilan, tidak disimpan
+        $document->footnote = Html::rich($document->footnote); // teks lama tanpa tag aman ditampilkan sebagai HTML
+        $actions = $this->wf->actions($document, request()->user());
+        $have = $document->attachments->pluck('file_type');
+
+        return Inertia::render('Documents/Show', [
+            'doc' => $document,
+            'technicalView' => Html::rich($document->technical_info['others'] ?? '', tabs: true), // label kiri, nilai kanan
+            'siteData' => $document->siteData(),
+            'waiting' => $this->wf->waitingFor($document),
+            'levels' => max(1, (int) \App\Models\ApprovalConfig::active()->where(['permit_id' => $document->permit_id, 'type' => 'APPROVAL'])->max('lvl_approval')),
+            'actions' => $actions,
+            'required' => $this->requiredFor($document->irr_type),
+            'missing' => collect($this->requiredFor($document->irr_type))->except($have->all())->keys()->values(),
+            'rejection' => $document->status === 'REVISION_REQUIRED' ? $document->histories->where('action', 'REJECT')->last() : null,
+        ]);
+    }
+
+    // Unggah satu berkas wajib
+    public function upload(Request $r, IrrDocument $document)
+    {
+        abort_unless(in_array('upload', $this->wf->actions($document, $r->user())), 403);
+        $data = $r->validate(['file_type' => 'required|in:'.implode(',', [...array_keys(self::REQUIRED), 'OTHER']), 'file' => 'required|'.self::FILE_RULE]);
+        $this->attach($document, $data['file_type'], $data['file']);
+
+        return back()->with('success', 'Berkas diunggah.');
+    }
+
+    /** Berkas pendukung tambahan (opsional): pemegang tahap yang boleh mengisi atau mengedit dokumen. */
+    public function extra(Request $r, IrrDocument $document)
+    {
+        abort_unless(array_intersect(['upload', 'edit'], $this->wf->actions($document, $r->user())), 403);
+        $files = $r->validate(['files' => 'required|array|min:1|max:10', 'files.*' => 'required|'.self::FILE_RULE])['files'];
+        foreach ($files as $file) {
+            $this->attach($document, 'OTHER', $file);
+        }
+
+        return back()->with('success', count($files).' berkas ditambahkan.');
+    }
+
+    // Simpan perubahan info site pada dokumen
+    public function saveSite(Request $r, IrrDocument $document)
+    {
+        abort_unless(in_array('upload', $this->wf->actions($document, $r->user())), 403); // hanya BR pemilik tahap awal
+        $new = $r->validate(self::SITE_RULES)['site_info'] ?? [];
+        $old = $document->siteData();
+        $document->update(['site_info' => array_merge($old, $new), 'updated_by' => $r->user()->id]);
+        AuditLogService::record('UPDATE_DATA', 'Informasi site diperbarui', $document, $old, $document->siteData());
+
+        return back()->with('success', 'Informasi site disimpan.');
+    }
+
+    // Kirim dokumen ke tahap berikutnya setelah kelengkapan dicek
+    public function submit(Request $r, IrrDocument $document)
+    {
+        if ($r->user()->role === 'CHECKER1' && $document->status === 'VERIF_1' && collect(self::FIN_REQUIRED)->contains(fn ($k) => ! isset($document->financial_info[$k]))) {
+            return back()->withErrors(['action' => 'Lengkapi dan simpan Financial Summary (IRR, NPV, EBITDA margin, Payback) sebelum submit.']);
+        }
+
+        if (in_array('upload', $this->wf->actions($document, $r->user())) && ($missing = array_diff(array_keys($this->requiredFor($document->irr_type)), $document->attachments()->pluck('file_type')->all()))) {
+            return back()->withErrors(['action' => 'Berkas wajib belum lengkap: '.implode(', ', array_map(fn ($t) => self::REQUIRED[$t], $missing))]);
+        }
+
+        return $this->run(fn () => $this->wf->submit($document, $r->user()), 'Dokumen disubmit.');
+    }
+
+    // Setujui dokumen (catatan opsional)
+    public function approve(Request $r, IrrDocument $document)
+    {
+        $note = $r->validate(['note' => 'nullable|string|max:1000'])['note'] ?? null;
+
+        return $this->run(fn () => $this->wf->approve($document, $r->user(), $note), 'Dokumen disetujui.');
+    }
+
+    // Tolak dokumen; alasan wajib diisi dan harus bermakna
+    public function reject(Request $r, IrrDocument $document)
+    {
+        $reason = $r->validate(['reason' => ['required', 'string', 'max:2000', function ($attr, $v, $fail) {
+            if (! \App\Services\WorkflowEngine::isMeaningfulReason($v)) {
+                $fail(\App\Services\WorkflowEngine::REASON_MESSAGE);
+            }
+        }]])['reason'];
+
+        return $this->run(fn () => $this->wf->reject($document, $r->user(), $reason), 'Dokumen ditolak.');
+    }
+
+    // Simpan data teknis, finansial, dan footnote
+    public function saveData(Request $r, IrrDocument $document)
+    {
+        abort_unless(in_array('edit', $this->wf->actions($document, $r->user())), 403); // cek izin sebelum validasi
+        $rules = ['footnote' => 'nullable|string|max:20000', 'technical.others' => 'nullable|string|max:20000'];
+        foreach (self::FIN_REQUIRED as $f) {
+            $rules["financial.$f"] = 'required|numeric'; // wajib: IRR, NPV, EBITDA margin, Payback
+        }
+        // Baris tambahan dinamis Financial Summary: daftar {title, value}.
+        $rules += ['financial.extra' => 'nullable|array|max:50', 'financial.extra.*.title' => 'required|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
+        $d = $r->validate($rules);
+        $technical = $d['technical'] ?? [];
+        if (isset($technical['others'])) {
+            $technical['others'] = Html::rich($technical['others']); // sanitasi HTML dari CKEditor
+        }
+        $this->wf->updateData($document, $r->user(), $technical, $d['financial'] ?? [], Html::rich($d['footnote'] ?? null) ?: null);
+
+        return back()->with('success', 'Data disimpan.');
+    }
+
+    // Unggah PDF paraf
+    public function paraf(Request $r, IrrDocument $document)
+    {
+        abort_unless(in_array('paraf', $this->wf->actions($document, $r->user())), 403);
+        $file = $r->validate(['file' => 'required|file|mimes:pdf|max:10240'])['file'];
+
+        return $this->run(function () use ($document, $r, $file) {
+            $this->attach($document, 'INITIALED_PARAF', $file);
+            $this->wf->uploadParaf($document, $r->user(), $document->attachments()->where('file_type', 'INITIALED_PARAF')->latest('id')->value('file_path'));
+        }, 'Berkas paraf diunggah.');
+    }
+
+    // Halaman cetak Pre-IRR, atau versi final jika sudah disetujui
+    public function preIrr(Request $r, IrrDocument $document)
+    {
+        $final = $r->boolean('final');
+        if ($final) {
+            abort_unless($document->status === 'APPROVED' && $document->isInvolving($r->user()), 403);
+        } else {
+            abort_unless(in_array('print', $this->wf->actions($document, $r->user())), 403);
+        }
+        AuditLogService::record($final ? 'PRINT_FINAL_IRR' : 'PRINT_PRE_IRR', ($final ? 'Cetak versi final ' : 'Cetak Pre-IRR ')."{$document->document_no}", $document);
+
+        return view('pre-irr', [
+            'doc' => $document->load('permit', 'site', 'creator'),
+            'signers' => $final ? $document->histories()->with('user')->where('action', 'APPROVE')->where('stage', 'like', 'APPROVAL_LVL_%')->get() : collect(),
+        ]);
+    }
+
+    /** Halaman publik hasil pindai QR: siapa menandatangani dokumen ini, sebagai apa, dan kapan. Tanpa NIK. */
+    public function verify(IrrDocument $document, string $signer, string $sig)
+    {
+        abort_unless(hash_equals(QrSign::sig($document->id, $signer), $sig), 403);
+        $document->load('permit', 'site', 'creator');
+        if ($signer === 'prep') {
+            abort_unless($document->status === 'APPROVED', 404);
+            [$name, $role, $at] = [$document->creator->name, 'Prepared by (pembuat)', $document->created_at];
+        } else {
+            $h = $document->histories()->with('user')->where('action', 'APPROVE')->where('stage', 'like', 'APPROVAL_LVL_%')->findOrFail($signer);
+            [$name, $role, $at] = [$h->user->name, 'Approved by system', $h->acted_at];
+        }
+
+        return view('verify', ['doc' => $document, 'name' => $name, 'role' => $role, 'at' => $at]);
+    }
+
+    // Unduh lampiran, dicatat di audit log
+    public function download(IrrAttachment $attachment)
+    {
+        abort_unless($attachment->document->isInvolving(request()->user()), 403);
+        AuditLogService::record('DOWNLOAD_FILE', "Unduh {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
+
+        return Storage::disk('local')->download($attachment->file_path, $attachment->original_name);
+    }
+
+    /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
+    public function view(IrrAttachment $attachment)
+    {
+        abort_unless($attachment->document->isInvolving(request()->user()), 403);
+        AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
+
+        return Storage::disk('local')->response($attachment->file_path, $attachment->original_name, ['Content-Type' => $attachment->mime_type]);
+    }
+
+    // Pencarian site (maks 10 hasil) untuk kolom autocomplete
+    public function sites(Request $r)
+    {
+        return MasterSite::where('site_id', 'like', "%{$r->q}%")->orWhere('site_name', 'like', "%{$r->q}%")
+            ->limit(10)->get(['site_id', 'site_name', 'region', 'address', 'building_type', 'total_floor', 'building_tower_count']);
+    }
+
+    // Tampilkan contoh nomor dokumen sebelum dibuat
+    public function previewNumber(Request $r, DocumentNumberService $numbers)
+    {
+        $d = $r->validate(['permit_id' => 'required|exists:master_permits,permit_id', 'month' => 'required|integer|between:1,12', 'year' => 'required|integer']);
+
+        return ['document_no' => $numbers->next(MasterPermit::where('permit_id', $d['permit_id'])->first(), $d['month'], $d['year'])[1]];
+    }
+
+    // Simpan berkas ke storage dan catat di database
+    private function attach(IrrDocument $doc, string $type, UploadedFile $file): void
+    {
+        // Jenis wajib: unggah ulang menjadi versi baru, versi lama diarsipkan (tetap bisa diunduh).
+        $version = 1;
+        if ($type !== 'OTHER') {
+            $version = (int) $doc->attachments()->where('file_type', $type)->max('version') + 1;
+            $doc->attachments()->where('file_type', $type)->update(['is_current' => false]);
+        }
+        $att = $doc->attachments()->create([
+            'file_type' => $type,
+            'version' => $version,
+            'original_name' => $file->getClientOriginalName(),
+            'file_path' => $file->store("irr/{$doc->id}", 'local'),
+            'file_size' => $file->getSize(),
+            'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+            'uploaded_by' => auth()->id(),
+        ]);
+        AuditLogService::record('UPLOAD_FILE', "Unggah {$att->original_name} ({$type}) v{$version}", $doc, null, ['file' => $att->original_name, 'type' => $type, 'version' => $version]);
+    }
+
+    // Jalankan aksi alur; kalau aturan alur dilanggar, tampilkan pesan error ke user
+    private function run(callable $fn, string $ok)
+    {
+        try {
+            $fn();
+        } catch (DomainException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $ok);
+    }
+}

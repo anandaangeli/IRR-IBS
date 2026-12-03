@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ApprovalConfig;
+use App\Models\IrrDocument;
+use App\Models\MasterPermit;
+use App\Models\MasterSite;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\AuditLogService;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+
+/** CRUD master data generik: satu definisi per resource (field, aturan validasi, pengaman hapus). */
+class AdminController extends Controller
+{
+    // Pilihan departemen untuk form pengguna
+    private const DEPARTMENTS = ['BR', 'CORPORATE_FINANCE', 'BUDGET', 'MANAGEMENT', 'IT'];
+
+    // Pilihan peran untuk form pengguna
+    private const ROLES = ['INITIATOR', 'CHECKER1', 'CHECKER2', 'APPROVER', 'ADMIN'];
+
+    // Definisi tiap resource: model, kolom form, aturan validasi, dan pengecekan "sedang dipakai"
+    private function def(string $r, ?int $id = null): array
+    {
+        $f = fn (string $name, string $label, string $type = 'text', array $extra = []) => ['name' => $name, 'label' => $label, 'type' => $type] + $extra;
+
+        return match ($r) {
+            'sites' => [
+                'model' => MasterSite::class, 'title' => 'Master site', 'search' => ['site_id', 'site_name'], 'order' => 'site_id',
+                'fields' => [$f('site_id', 'Site ID', 'text', ['list' => 1]), $f('site_name', 'Nama site', 'text', ['list' => 1]), $f('region', 'Area', 'text', ['list' => 1]),
+                    $f('building_type', 'Tipe gedung', 'text', ['list' => 1]), $f('address', 'Alamat', 'textarea'), $f('total_floor', 'Total lantai', 'number'), $f('building_tower_count', 'Jumlah tower', 'number')],
+                'rules' => ['site_id' => ['required', 'string', 'max:50', Rule::unique('master_sites', 'site_id')->ignore($id)], 'site_name' => 'required|string|max:255', 'region' => 'nullable|string|max:100',
+                    'building_type' => 'nullable|string|max:100', 'address' => 'nullable|string|max:1000', 'total_floor' => 'nullable|integer|min:0', 'building_tower_count' => 'nullable|integer|min:0'],
+                'inUse' => fn ($m) => IrrDocument::where('site_id', $m->site_id)->exists(),
+            ],
+            'permits' => [
+                'model' => MasterPermit::class, 'title' => 'Master produk (permit)', 'search' => ['permit_id', 'permit_desc'], 'order' => 'permit_id',
+                'hint' => 'Kode produk (3 huruf) dipakai pada nomor dokumen. Perubahan hanya berlaku untuk dokumen baru.',
+                'fields' => [$f('permit_id', 'Permit ID', 'text', ['list' => 1]), $f('permit_desc', 'Deskripsi', 'text', ['list' => 1]), $f('product_code', 'Kode produk (3 huruf)', 'text', ['list' => 1]), $f('is_active', 'Aktif', 'checkbox', ['list' => 1])],
+                'rules' => ['permit_id' => ['required', 'string', 'max:50', Rule::unique('master_permits', 'permit_id')->ignore($id)], 'permit_desc' => 'required|string|max:255', 'product_code' => ['required', 'regex:/^[A-Z]{3}$/'], 'is_active' => 'boolean'],
+                'inUse' => fn ($m) => IrrDocument::where('permit_id', $m->permit_id)->exists(),
+            ],
+            'approvals' => [
+                'model' => ApprovalConfig::class, 'title' => 'Approval matrix', 'search' => ['permit_id', 'nik', 'email_approval'], 'order' => 'permit_id',
+                'hint' => 'Tipe: CHECKER1, CHECKER2, APPROVAL (per level), atau CC. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
+                'fields' => [$f('permit_id', 'Permit', 'select', ['list' => 1, 'options' => MasterPermit::orderBy('permit_id')->pluck('permit_id')->all()]),
+                    $f('type', 'Tipe', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL', 'CC']]), $f('lvl_approval', 'Level', 'number', ['list' => 1]),
+                    $f('nik', 'NIK', 'text', ['list' => 1]), $f('email_approval', 'Email', 'email', ['list' => 1]), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
+                'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL,CC', 'lvl_approval' => 'required|integer|min:1',
+                    'nik' => 'required|exists:users,nik', 'email_approval' => 'required|email', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
+            ],
+            'users' => [
+                'model' => User::class, 'title' => 'Pengguna', 'search' => ['nik', 'name', 'email'], 'order' => 'nik', 'deletable' => false,
+                'hint' => 'Pengguna tidak dihapus; nonaktifkan agar riwayatnya tetap utuh. Kosongkan password saat mengedit bila tidak diubah.',
+                'fields' => [$f('nik', 'NIK', 'text', ['list' => 1]), $f('name', 'Nama', 'text', ['list' => 1]), $f('email', 'Email', 'email', ['list' => 1]),
+                    $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
+                    $f('is_active', 'Aktif', 'checkbox', ['list' => 1]), $f('password', 'Password', 'password')],
+                'rules' => ['nik' => ['required', 'string', 'max:50', Rule::unique('users', 'nik')->ignore($id)], 'name' => 'required|string|max:255', 'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
+                    'department' => ['required', Rule::in(self::DEPARTMENTS)], 'role' => ['required', Rule::in(self::ROLES)], 'is_active' => 'boolean', 'password' => [$id ? 'nullable' : 'required', 'string', 'min:8']],
+            ],
+            default => abort(404),
+        };
+    }
+
+    // Tabel data dengan pencarian, 20 baris per halaman; password tidak pernah dikirim ke frontend
+    public function index(Request $r, string $resource)
+    {
+        $d = $this->def($resource);
+        $rows = $d['model']::query()
+            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => collect($d['search'])->each(fn ($c) => $w->orWhere($c, 'like', "%{$v}%"))))
+            ->orderBy($d['order'])->orderBy('id')->paginate(20)->withQueryString();
+        $dates = collect($d['fields'])->where('type', 'date')->pluck('name');
+        $rows->getCollection()->transform(function ($m) use ($dates) {
+            $a = collect($m->toArray())->except('password', 'remember_token')->all();
+            foreach ($dates as $k) {
+                $a[$k] = isset($a[$k]) ? substr($a[$k], 0, 10) : null; // untuk <input type=date>
+            }
+
+            return $a;
+        });
+
+        return Inertia::render('Admin/Resource', [
+            'resource' => $resource, 'filters' => $r->only('q'), 'rows' => $rows,
+            'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
+            'config' => ['title' => $d['title'], 'hint' => $d['hint'] ?? null, 'fields' => $d['fields'], 'deletable' => $d['deletable'] ?? true],
+        ]);
+    }
+
+    /** Approval matrix dikelompokkan per produk, berurutan sesuai alur dokumen. */
+    private function matrix(?string $q): array
+    {
+        $configs = ApprovalConfig::with('user:nik,name')->get()->groupBy('permit_id');
+        $today = today();
+        $item = fn ($c) => [
+            'id' => $c->id, 'type' => $c->type, 'lvl_approval' => $c->lvl_approval, 'nik' => $c->nik, 'email_approval' => $c->email_approval,
+            'permit_id' => $c->permit_id, 'valid_fr' => $c->valid_fr?->toDateString(), 'valid_to' => $c->valid_to?->toDateString(),
+            'name' => $c->user?->name ?? $c->nik,
+            'state' => match (true) {
+                $c->valid_to && $c->valid_to->lt($today) => 'expired',
+                $c->valid_fr && $c->valid_fr->gt($today) => 'upcoming',
+                default => 'active',
+            },
+        ];
+
+        return MasterPermit::orderBy('permit_id')
+            ->when($q, fn ($w, $v) => $w->where(fn ($x) => $x->where('permit_id', 'like', "%{$v}%")->orWhere('permit_desc', 'like', "%{$v}%")))
+            ->get()->map(function ($p) use ($configs, $item) {
+                $all = $configs->get($p->permit_id, collect());
+                $steps = [];
+                $add = function (string $label, string $role, $rows) use (&$steps, $item) {
+                    $steps[] = ['label' => $label, 'role' => $role, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
+                };
+                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'));
+                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'));
+                foreach ($all->where('type', 'APPROVAL')->groupBy('lvl_approval')->sortKeys() as $lvl => $rows) {
+                    $add("Approval level {$lvl}", 'Menyetujui dokumen; level berikutnya menunggu level ini selesai', $rows);
+                }
+                $add('CC', 'Hanya menerima salinan email, tidak menyetujui', $all->where('type', 'CC'));
+
+                return ['permit_id' => $p->permit_id, 'permit_desc' => $p->permit_desc, 'steps' => $steps];
+            })->all();
+    }
+
+    // Tambah data baru lalu catat ke audit log
+    public function store(Request $r, string $resource)
+    {
+        $d = $this->def($resource);
+        $data = $r->validate($d['rules']);
+        $m = $d['model']::create($data);
+        AuditLogService::record('MASTER_DATA', "Tambah {$d['title']} #{$m->id}", null, null, collect($data)->except('password')->all());
+
+        return back()->with('success', 'Data ditambahkan.');
+    }
+
+    // Ubah data; password kosong berarti tidak diganti
+    public function update(Request $r, string $resource, int $id)
+    {
+        $d = $this->def($resource, $id);
+        $m = $d['model']::findOrFail($id);
+        $data = $r->validate($d['rules']);
+        if (array_key_exists('password', $data) && ! $data['password']) {
+            unset($data['password']); // kosong = tidak diubah
+        }
+        $old = collect($m->only(array_keys($data)))->except('password')->all();
+        $m->update($data);
+        AuditLogService::record('MASTER_DATA', "Ubah {$d['title']} #{$id}", null, $old, collect($data)->except('password')->all());
+
+        return back()->with('success', 'Data disimpan.');
+    }
+
+    // Hapus data, kecuali sudah dipakai dokumen atau resource tidak boleh dihapus
+    public function destroy(string $resource, int $id)
+    {
+        $d = $this->def($resource);
+        abort_unless($d['deletable'] ?? true, 405);
+        $m = $d['model']::findOrFail($id);
+        if (isset($d['inUse']) && $d['inUse']($m)) {
+            return back()->withErrors(['delete' => 'Data sudah dipakai dokumen, tidak bisa dihapus. Untuk produk, nonaktifkan saja.']);
+        }
+        $m->delete();
+        AuditLogService::record('MASTER_DATA', "Hapus {$d['title']} #{$id}", null, $m->toArray(), null);
+
+        return back()->with('success', 'Data dihapus.');
+    }
+
+    // Halaman pengaturan mode alur
+    public function settings()
+    {
+        return Inertia::render('Admin/Settings', ['workflowType' => Setting::workflowType()]);
+    }
+
+    // Simpan mode alur setelah reject (1 atau 2)
+    public function saveSettings(Request $r)
+    {
+        $type = $r->validate(['workflow_type' => 'required|in:1,2'])['workflow_type'];
+        $old = Setting::workflowType();
+        Setting::updateOrCreate(['key' => 'workflow_type'], ['value' => $type]);
+        AuditLogService::record('MASTER_DATA', 'Ubah mode alur setelah reject', null, ['workflow_type' => $old], ['workflow_type' => (int) $type]);
+
+        return back()->with('success', 'Pengaturan disimpan.');
+    }
+}
