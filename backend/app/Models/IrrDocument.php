@@ -4,10 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 // Dokumen IRR; kolom info teknis/finansial/site disimpan sebagai JSON
 class IrrDocument extends Model
 {
+    // Soft delete: dokumen terhapus otomatis tidak ikut di daftar, dashboard, dan laporan
+    use SoftDeletes;
+
     protected $guarded = [];
 
     protected $casts = ['technical_info' => 'array', 'financial_info' => 'array', 'site_info' => 'array'];

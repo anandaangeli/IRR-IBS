@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { Check, CircleCheck, Download, Eye, FileText, OctagonX, Printer, Send } from 'lucide-vue-next';
+import { Check, CircleCheck, Download, Eye, FileText, OctagonX, Printer, Send, Trash2 } from 'lucide-vue-next';
 import RupiahInput from '../../Components/RupiahInput.vue';
 const RichText = defineAsyncComponent(() => import('../../Components/RichText.vue')); // CKEditor dimuat hanya saat form edit tampil
 import DynamicRows from '../../Components/DynamicRows.vue';
@@ -16,7 +16,7 @@ const errors = computed(() => usePage().props.errors); // reaktif: error muncul 
 // Apakah user boleh melakukan aksi tertentu pada dokumen ini
 const has = (a) => props.actions.includes(a);
 // Dialog konfirmasi yang sedang terbuka, dan riwayat approval (buka/tutup)
-const modal = ref(null); // 'reject' | 'approve'
+const modal = ref(null); // 'reject' | 'approve' | 'submit' | 'delete'
 const historyOpen = ref(false);
 // Peninjau (bukan pengisi/BR) harus menekan "Tinjau" dulu sebelum P&L dan berkas tampil.
 const reviewed = ref(false);
@@ -40,9 +40,12 @@ const confirms = computed(() => ({
   reject: { icon: OctagonX, tone: 'bg-brand-soft text-brand-dark', title: 'Tolak dokumen?', warn: 'Dokumen dikembalikan untuk revisi dan email pemberitahuan terkirim. Pastikan alasan sudah jelas.', btn: 'Ya, tolak', cls: 'btn-brand' },
   approve: { icon: CircleCheck, tone: 'bg-emerald-100 text-emerald-700', title: 'Setujui dokumen?', warn: 'Anda menyetujui dokumen ini. Tindakan ini tidak dapat dibatalkan dan email pemberitahuan terkirim.', btn: 'Ya, setujui', cls: 'btn-primary' },
   submit: { icon: Send, tone: 'bg-brand-soft text-brand-dark', title: props.doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang dokumen?' : 'Kirim dokumen?', warn: 'Dokumen dikirim ke tahap berikutnya dan email pemberitahuan terkirim. Pastikan data dan berkas sudah benar.', btn: 'Ya, kirim', cls: 'btn-brand' },
+  delete: { icon: Trash2, tone: 'bg-brand-soft text-brand-dark', title: 'Hapus draft?', warn: 'Draft hilang dari daftar dan antrean. Nomor dokumennya tidak dipakai ulang.', btn: 'Ya, hapus', cls: 'btn-brand' },
 }[modal.value]));
+// Hapus draft; server mengarahkan kembali ke daftar dokumen
+const deleteDraft = () => router.delete(`/documents/${props.doc.id}`, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
 // Tombol "Ya" di dialog: jalankan aksi sesuai dialog yang terbuka
-const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : doAction('submit'));
+const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : modal.value === 'delete' ? deleteDraft() : doAction('submit'));
 // Unggah berkas wajib, berkas tambahan, dan PDF paraf
 const upload = (type, e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/attachments`, { file_type: type, file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 const addExtra = (e) => { const files = [...e.target.files]; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
@@ -50,14 +53,15 @@ const uploadParaf = (e) => { const file = e.target.files[0]; if (file) router.po
 // Berkas paraf terbaru yang masih berlaku
 const parafFile = computed(() => props.doc.attachments.filter((a) => a.file_type === 'INITIALED_PARAF' && a.is_current).at(-1));
 
-// Rel progres alur: posisi dokumen di antara tahap.
-const histTime = (pred) => { const h = props.doc.histories.filter(pred).at(-1); return h ? fmt(h.acted_at) : null; };
+// Rel progres alur: posisi dokumen di antara tahap (hanya nama tahap dan waktunya, tanpa nama jabatan).
+// Waktu di timeline ditulis format Inggris agar senada dengan nama tahapnya
+const histTime = (pred) => { const h = props.doc.histories.filter(pred).at(-1); return h ? new Date(h.acted_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null; };
 const steps = computed(() => [
-  { label: 'Draft', done: 'Submitted', who: 'Building Relation', at: histTime((h) => h.stage === 'DRAFT') },
-  { label: 'Verifikasi 1', done: 'Verified 1', who: 'Corporate Finance', at: histTime((h) => h.stage === 'VERIF_1' && h.action === 'SUBMIT') },
-  { label: 'Verifikasi 2', done: 'Verified 2', who: 'Budget', at: histTime((h) => h.stage === 'VERIF_2' && h.action !== 'REJECT') },
-  ...Array.from({ length: props.levels }, (_, i) => ({ label: `Approval ${i + 1}`, done: `Approved ${i + 1}`, who: 'Approver', at: histTime((h) => h.stage === `APPROVAL_LVL_${i + 1}` && h.action === 'APPROVE') })),
-  { label: 'Disetujui', who: '', at: props.doc.status === 'APPROVED' ? histTime((h) => h.action === 'APPROVE') : null },
+  { label: 'Draft', done: 'Submitted', at: histTime((h) => h.stage === 'DRAFT') },
+  { label: 'Verification 1', done: 'Verified 1', at: histTime((h) => h.stage === 'VERIF_1' && h.action === 'SUBMIT') },
+  { label: 'Verification 2', done: 'Verified 2', at: histTime((h) => h.stage === 'VERIF_2' && h.action !== 'REJECT') },
+  ...Array.from({ length: props.levels }, (_, i) => ({ label: `Approval ${i + 1}`, done: `Approved ${i + 1}`, at: histTime((h) => h.stage === `APPROVAL_LVL_${i + 1}` && h.action === 'APPROVE') })),
+  { label: 'Approved', at: props.doc.status === 'APPROVED' ? histTime((h) => h.action === 'APPROVE') : null },
 ]);
 const current = computed(() => {
   const d = props.doc;
@@ -104,7 +108,7 @@ const val = (v, kind) => (v === null || v === undefined || v === '' || Number(v)
 const siteRows = computed(() => [['Nama site', props.siteData.site_name, true], ['Alamat', props.siteData.address, true], ['Area', props.siteData.region], ['Tipe gedung', props.siteData.building_type],
   ['Status', props.doc.irr_type === 'RENEWAL' ? 'Renewal Site' : 'New Site'], ['Total lantai', props.siteData.total_floor], ['Jumlah tower', props.siteData.building_tower_count]].map(([l, v, w]) => [l, show(v), w]));
 // Nama kejadian audit log yang ramah dibaca
-const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', UPLOAD_PARAF: 'Summary Review diunggah', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
+const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', UPLOAD_PARAF: 'Summary Review diunggah', DELETE_DOC: 'Draft dihapus', RESTORE_DOC: 'Dokumen dikembalikan', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
 const logLabel = (e) => LOG_LABELS[e] || (e?.startsWith('SUBMIT_') ? 'Dikirim' : e);
 const logDetail = (l) => (['APPROVE', 'REJECT', 'RESUBMIT', 'CREATE_DOC', 'UPDATE_DATA', 'PRINT_PRE_IRR', 'PRINT_FINAL_IRR'].includes(l.event_type) || l.event_type?.startsWith('SUBMIT_') ? '' : l.description);
 const filled = (a) => a.filter((x) => x.title?.trim() || x.value?.trim()); // baris kosong dibuang
@@ -126,6 +130,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
     <div class="flex gap-2">
       <button class="btn-ghost" @click="historyOpen = true">Riwayat</button>
       <template v-if="!gated">
+        <!-- Hapus draft: hanya muncul untuk pembuat selagi status Draft -->
+        <button v-if="has('delete')" class="btn-ghost mr-3 !text-brand-dark" @click="modal = 'delete'"><Trash2 class="h-4 w-4" />Hapus draft</button>
         <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
         <button v-if="has('approve') && allOpened" class="btn-primary" @click="modal = 'approve'">Setujui</button>
         <button v-if="has('submit')" class="btn-brand" @click="modal = 'submit'">{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
@@ -286,7 +292,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
 
     <!-- Rel samping -->
       <!-- Posisi dokumen: strip horizontal -->
-      <section class="card px-2 py-3 sm:px-4" aria-label="Posisi dokumen">
+      <section class="card px-2 py-3 sm:px-4" aria-label="Document progress">
         <ol class="flex">
           <li v-for="(s, i) in steps" :key="s.label" class="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center [overflow-wrap:anywhere]">
             <span v-if="i < steps.length - 1" class="absolute left-1/2 top-2.5 h-0.5 w-full" :class="i < current ? 'bg-ink' : 'bg-line'"></span>
@@ -295,11 +301,10 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
               <Check v-if="i < current" class="h-3 w-3" /><span v-else-if="i === current" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
             </span>
             <div class="mt-1 text-[10px] leading-tight sm:text-xs" :class="i === current ? 'font-semibold' : i < current ? '' : 'text-mute'">{{ i < current && s.done ? s.done : s.label }}</div>
-            <div v-if="s.who" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.who }}</div>
             <div v-if="i < current && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
           </li>
         </ol>
-        <p v-if="waiting.length" class="mt-2 border-t border-line pt-2 text-sm" :class="revising ? 'font-medium text-brand-dark' : ''">{{ revising ? 'Menunggu revisi dari' : 'Menunggu' }} {{ waiting.join(', ') }}</p>
+        <p v-if="waiting.length" class="mt-2 border-t border-line pt-2 text-sm" :class="revising ? 'font-medium text-brand-dark' : ''">{{ revising ? 'Waiting for revision from' : 'Waiting for' }} {{ waiting.join(', ') }}</p>
       </section>
 
     <aside class="grid items-start gap-6 md:grid-cols-2">
@@ -344,14 +349,14 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
     </div>
   </div>
 
-  <!-- Pop up konfirmasi: tolak / setujui / kirim -->
+  <!-- Pop up konfirmasi: tolak / setujui / kirim / hapus -->
   <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150" leave-to-class="opacity-0">
     <div v-if="modal" class="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm" @click.self="modal = null" @keydown.esc="modal = null">
       <form class="w-full max-w-md animate-[pop_.2s_ease-out] rounded-xl bg-white p-6 text-center shadow-2xl" role="alertdialog" aria-modal="true" @submit.prevent="confirmAction">
         <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full" :class="confirms.tone"><component :is="confirms.icon" class="h-7 w-7" /></span>
         <h3 class="mt-3 text-xl font-semibold">{{ confirms.title }}</h3>
         <p class="mt-1 text-sm text-mute">{{ confirms.warn }}</p>
-        <div v-if="modal !== 'submit'" class="mt-4 text-left">
+        <div v-if="modal === 'reject' || modal === 'approve'" class="mt-4 text-left">
           <label class="label" for="why">{{ modal === 'reject' ? 'Alasan penolakan (wajib)' : 'Catatan (opsional)' }}</label>
           <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" autofocus />
           <p v-if="modal === 'reject'" class="mt-1 text-xs text-mute">Tulis alasan yang jelas, minimal 5 huruf atau angka.</p>

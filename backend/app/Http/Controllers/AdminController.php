@@ -34,14 +34,14 @@ class AdminController extends Controller
                     $f('building_type', 'Tipe gedung', 'text', ['list' => 1]), $f('address', 'Alamat', 'textarea'), $f('total_floor', 'Total lantai', 'number'), $f('building_tower_count', 'Jumlah tower', 'number')],
                 'rules' => ['site_id' => ['required', 'string', 'max:50', Rule::unique('master_sites', 'site_id')->ignore($id)], 'site_name' => 'required|string|max:255', 'region' => 'nullable|string|max:100',
                     'building_type' => 'nullable|string|max:100', 'address' => 'nullable|string|max:1000', 'total_floor' => 'nullable|integer|min:0', 'building_tower_count' => 'nullable|integer|min:0'],
-                'inUse' => fn ($m) => IrrDocument::where('site_id', $m->site_id)->exists(),
+                'inUse' => fn ($m) => IrrDocument::withTrashed()->where('site_id', $m->site_id)->exists(),
             ],
             'permits' => [
                 'model' => MasterPermit::class, 'title' => 'Master produk (permit)', 'search' => ['permit_id', 'permit_desc'], 'order' => 'permit_id',
                 'hint' => 'Kode produk (3 huruf) dipakai pada nomor dokumen. Perubahan hanya berlaku untuk dokumen baru.',
                 'fields' => [$f('permit_id', 'Permit ID', 'text', ['list' => 1]), $f('permit_desc', 'Deskripsi', 'text', ['list' => 1]), $f('product_code', 'Kode produk (3 huruf)', 'text', ['list' => 1]), $f('is_active', 'Aktif', 'checkbox', ['list' => 1])],
                 'rules' => ['permit_id' => ['required', 'string', 'max:50', Rule::unique('master_permits', 'permit_id')->ignore($id)], 'permit_desc' => 'required|string|max:255', 'product_code' => ['required', 'regex:/^[A-Z]{3}$/'], 'is_active' => 'boolean'],
-                'inUse' => fn ($m) => IrrDocument::where('permit_id', $m->permit_id)->exists(),
+                'inUse' => fn ($m) => IrrDocument::withTrashed()->where('permit_id', $m->permit_id)->exists(),
             ],
             'approvals' => [
                 'model' => ApprovalConfig::class, 'title' => 'Approval matrix', 'search' => ['permit_id', 'nik', 'email_approval'], 'order' => 'permit_id',
@@ -164,6 +164,22 @@ class AdminController extends Controller
         AuditLogService::record('MASTER_DATA', "Hapus {$d['title']} #{$id}", null, $m->toArray(), null);
 
         return back()->with('success', 'Data dihapus.');
+    }
+
+    // Daftar dokumen yang sudah dihapus (soft delete), terbaru di atas
+    public function trash()
+    {
+        return Inertia::render('Admin/Trash', ['docs' => IrrDocument::onlyTrashed()->with('site:site_id,site_name', 'creator:id,name')->latest('deleted_at')->paginate(20)]);
+    }
+
+    // Kembalikan dokumen terhapus lalu catat ke audit log
+    public function restore(int $id)
+    {
+        $doc = IrrDocument::onlyTrashed()->findOrFail($id);
+        $doc->restore();
+        AuditLogService::record('RESTORE_DOC', "Dokumen {$doc->document_no} dikembalikan", $doc);
+
+        return back()->with('success', "Dokumen {$doc->document_no} dikembalikan.");
     }
 
     // Halaman pengaturan mode alur
