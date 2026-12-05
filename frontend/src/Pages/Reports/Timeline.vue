@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Download } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
+import SearchBar from '../../Components/SearchBar.vue';
 
 defineOptions({ layout: AppLayout });
 // Tombol export Excel hanya untuk Admin
@@ -11,7 +12,8 @@ const isAdmin = computed(() => usePage().props.auth.user.role === 'ADMIN');
 const props = defineProps({ rows: Object, levels: Number, filters: Object, permits: Array });
 
 // Filter laporan; berubah => ambil ulang data (dengan jeda 300 ms)
-const f = reactive({ q: '', status: '', permit_id: '', type: '', ...props.filters });
+const searchBy = [['no', 'Nomor dokumen'], ['product', 'Produk'], ['site', 'Site']];
+const f = reactive({ q: '', by: '', status: '', permit_id: '', type: '', ...props.filters });
 let t;
 watch(f, () => { clearTimeout(t); t = setTimeout(() => router.get('/reports/timeline', f, { preserveState: true, replace: true }), 300); });
 // Alamat unduh Excel yang membawa filter yang sedang aktif
@@ -37,7 +39,7 @@ const statuses = { DRAFT: 'Draft', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Laporan</h1>
   <div class="mb-4 flex flex-wrap items-center gap-3">
-    <input v-model="f.q" aria-label="Cari" placeholder="Cari nomor dokumen atau Site ID" class="field !w-72" />
+    <SearchBar :q="f.q" :by="f.by" :options="searchBy" @search="(v) => Object.assign(f, v)" />
     <select v-model="f.permit_id" aria-label="Produk" class="field !w-36"><option value="">Semua produk</option><option v-for="p in permits" :key="p" :value="p">{{ p }}</option></select>
     <select v-model="f.type" aria-label="Jenis" class="field !w-40"><option value="">Semua jenis</option><option value="NEW">New</option><option value="RENEWAL">Renewal</option></select>
     <select v-model="f.status" aria-label="Status" class="field !w-44"><option value="">Semua status</option><option v-for="(l, s) in statuses" :key="s" :value="s">{{ l }}</option></select>

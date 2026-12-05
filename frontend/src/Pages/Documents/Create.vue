@@ -92,7 +92,7 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
       <div v-if="form.irr_type === 'NEW'" class="card p-6 text-sm text-mute">IRR New tidak perlu mengunggah berkas wajib di sini. Datanya diisi lewat form tersendiri.</div>
       <div v-else class="card space-y-3 p-6">
         <h2 class="card-title !mb-0">Berkas pendukung</h2>
-        <p class="text-sm text-mute">Ketiganya wajib. PDF, Excel, Word, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
+        <p class="text-sm text-mute">Semuanya wajib. PDF, Excel, Word, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
         <label v-for="(label, type) in required" :key="type" class="block min-w-0 cursor-pointer rounded border border-dashed border-line px-4 py-3 text-sm hover:border-ink"
           :class="form.files[type] ? 'border-solid bg-paper' : ''" @dragover.prevent @drop.prevent="drop(type, $event)">
           <span class="font-medium">{{ label }}</span>

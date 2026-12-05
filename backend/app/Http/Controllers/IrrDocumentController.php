@@ -26,6 +26,7 @@ class IrrDocumentController extends Controller
         'CUSTOMER_REVENUE' => 'Customer and Revenue Projection',
         'LAYOUT_BUILDING' => 'Layout Building',
         'ANTENNA_POLE' => 'Data Antenna & Pole Existing',
+        'PNL_HISTORY' => 'Riwayat P&L',
     ];
 
     // Kolom site yang disalin dari master ke dokumen
@@ -48,16 +49,19 @@ class IrrDocumentController extends Controller
         return $irrType === 'RENEWAL' ? self::REQUIRED : [];
     }
 
-    // Daftar dokumen milik user, bisa dicari dan difilter, 15 per halaman
+    // Daftar dokumen milik user, bisa dicari dan difilter, 10 per halaman
     public function index(Request $r)
     {
-        $docs = IrrDocument::involving($r->user())->with('site:site_id,site_name', 'creator:id,name')
-            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => $w->where('document_no', 'like', "%{$v}%")->orWhere('site_id', 'like', "%{$v}%")))
-            ->when($r->status, fn ($q, $v) => $q->where('status', $v))
+        $deleted = $r->status === 'DELETED'; // draft terhapus milik sendiri
+        $docs = IrrDocument::involving($r->user())->with('site:site_id,site_name')
+            ->withExists(['histories as revised' => fn ($h) => $h->where('action', 'RESUBMIT')])
+            ->when($deleted, fn ($q) => $q->onlyTrashed()->where('created_by', $r->user()->id))
+            ->search($r->q, $r->by)
+            ->when($r->status && ! $deleted, fn ($q) => $q->where('status', $r->status))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
-            ->latest('id')->paginate(15)->withQueryString();
+            ->latest('id')->paginate(10)->withQueryString();
 
-        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('q', 'status', 'type')]);
+        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('q', 'by', 'status', 'type')]);
     }
 
     // Form buat dokumen baru
@@ -163,6 +167,21 @@ class IrrDocumentController extends Controller
         return back()->with('success', count($files).' berkas ditambahkan.');
     }
 
+    /** Ganti isi satu berkas pendukung saat gilirannya: Budget semua berkas, peran lain hanya berkas tambahan perannya sendiri. */
+    public function replace(Request $r, IrrAttachment $attachment)
+    {
+        $document = $attachment->document;
+        abort_unless($document !== null, 403);
+        $actions = $this->wf->actions($document, $r->user());
+        $own = array_intersect(['upload', 'edit'], $actions) && $attachment->file_type === 'OTHER' && $attachment->uploader?->role === $r->user()->role;
+        // 'paraf' hanya dimiliki Budget; Summary Review diganti lewat unggahannya sendiri
+        abort_unless($attachment->is_current && $attachment->file_type !== 'INITIALED_PARAF' && ($own || in_array('paraf', $actions)), 403);
+        $file = $r->validate(['file' => 'required|'.self::FILE_RULE])['file'];
+        $this->attach($document, $attachment->file_type, $file, $attachment->file_type === 'OTHER' ? $attachment : null);
+
+        return back()->with('success', 'Berkas diganti.');
+    }
+
     // Simpan perubahan info site pada dokumen
     public function saveSite(Request $r, IrrDocument $document)
     {
@@ -186,7 +205,9 @@ class IrrDocumentController extends Controller
             return back()->withErrors(['action' => 'Berkas wajib belum lengkap: '.implode(', ', array_map(fn ($t) => self::REQUIRED[$t], $missing))]);
         }
 
-        return $this->run(fn () => $this->wf->submit($document, $r->user()), 'Dokumen disubmit.');
+        $note = $r->validate(['note' => 'nullable|string|max:1000'])['note'] ?? null; // catatan revisi, hanya dipakai saat kirim ulang
+
+        return $this->run(fn () => $this->wf->submit($document, $r->user(), $note), 'Dokumen disubmit.');
     }
 
     // Setujui dokumen (catatan opsional)
@@ -308,17 +329,27 @@ class IrrDocumentController extends Controller
     }
 
     // Simpan berkas ke storage dan catat di database
-    private function attach(IrrDocument $doc, string $type, UploadedFile $file): void
+    private function attach(IrrDocument $doc, string $type, UploadedFile $file, ?IrrAttachment $old = null): void
     {
         // Jenis wajib: unggah ulang menjadi versi baru, versi lama diarsipkan (tetap bisa diunduh).
+        // Selama Draft, ganti berkas tidak membuat riwayat versi (audit log Admin tetap mencatat unggahan).
+        // ponytail: berkas lama dibiarkan di disk; bersihkan bila penyimpanan jadi masalah.
         $version = 1;
-        if ($type !== 'OTHER') {
+        if ($type !== 'OTHER' && $doc->status === 'DRAFT') {
+            $doc->attachments()->where('file_type', $type)->delete();
+        } elseif ($type !== 'OTHER') {
             $version = (int) $doc->attachments()->where('file_type', $type)->max('version') + 1;
             $doc->attachments()->where('file_type', $type)->update(['is_current' => false]);
+        } elseif ($old && $doc->status === 'DRAFT') {
+            $old->delete();
+        } elseif ($old) {
+            $version = $old->version + 1;
+            $old->update(['is_current' => false]);
         }
         $att = $doc->attachments()->create([
             'file_type' => $type,
             'version' => $version,
+            'replaces_id' => $old && $doc->status !== 'DRAFT' ? $old->id : null,
             'original_name' => $file->getClientOriginalName(),
             'file_path' => $file->store("irr/{$doc->id}", 'local'),
             'file_size' => $file->getSize(),

@@ -9,19 +9,17 @@ defineProps({ kpi: Object, queue: Array });
 
 // Kartu ringkasan: [kunci di data kpi, label]
 const stats = [
-  ['active', 'Dokumen aktif'],
-  ['verif', 'Menunggu verifikasi saya'],
-  ['approval', 'Menunggu approval saya'],
-  ['revision', 'Perlu revisi'],
+  ['mine', 'Menunggu tindakan saya'],
+  ['progress', 'Diproses pihak lain'],
   ['approved', 'Disetujui'],
 ];
 </script>
 
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Dashboard</h1>
-  <dl class="card mb-8 grid grid-cols-2 divide-line sm:grid-cols-5 sm:divide-x">
+  <dl class="card mb-8 grid grid-cols-1 divide-y divide-line sm:divide-y-0 sm:grid-cols-3 sm:divide-x">
     <div v-for="[k, label] in stats" :key="k" class="p-4">
-      <dd class="text-3xl font-semibold tabular-nums" :class="k === 'revision' && kpi[k] ? 'text-brand' : ''">{{ kpi[k] }}</dd>
+      <dd class="text-3xl font-semibold tabular-nums">{{ kpi[k] }}</dd>
       <dt class="mt-1 text-sm text-mute">{{ label }}</dt>
     </div>
   </dl>
@@ -30,7 +28,7 @@ const stats = [
     <div class="mb-3 flex items-baseline justify-between"><h2 class="text-base font-semibold">Menunggu tindakan Anda</h2><Link href="/inbox" class="text-sm text-mute hover:text-brand">Lihat semua</Link></div>
     <div class="card divide-y divide-line">
       <Link v-for="d in queue" :key="d.id" :href="`/documents/${d.id}`" class="flex items-center gap-4 px-4 py-3 hover:bg-paper">
-        <span class="w-52 font-mono text-sm font-medium">{{ d.document_no }}</span>
+        <span class="w-52 font-mono text-sm font-medium">{{ d.document_no }}<span v-if="d.revised" class="ml-1 text-mute">(rev)</span></span>
         <span class="flex-1 text-sm">{{ d.site_name }} <span class="text-mute">({{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }})</span></span>
         <StatusBadge :status="d.status" />
       </Link>

@@ -69,8 +69,9 @@ class AdminController extends Controller
     public function index(Request $r, string $resource)
     {
         $d = $this->def($resource);
+        $columns = in_array($r->by, $d['search'], true) ? [$r->by] : $d['search']; // hanya kolom yang terdaftar
         $rows = $d['model']::query()
-            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => collect($d['search'])->each(fn ($c) => $w->orWhere($c, 'like', "%{$v}%"))))
+            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => collect($columns)->each(fn ($c) => $w->orWhere($c, 'like', "%{$v}%"))))
             ->orderBy($d['order'])->orderBy('id')->paginate(20)->withQueryString();
         $dates = collect($d['fields'])->where('type', 'date')->pluck('name');
         $rows->getCollection()->transform(function ($m) use ($dates) {
@@ -83,7 +84,8 @@ class AdminController extends Controller
         });
 
         return Inertia::render('Admin/Resource', [
-            'resource' => $resource, 'filters' => $r->only('q'), 'rows' => $rows,
+            'resource' => $resource, 'filters' => $r->only('q', 'by'), 'rows' => $rows,
+            'searchBy' => collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
             'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
             'config' => ['title' => $d['title'], 'hint' => $d['hint'] ?? null, 'fields' => $d['fields'], 'deletable' => $d['deletable'] ?? true],
         ]);

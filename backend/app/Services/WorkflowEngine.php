@@ -67,8 +67,12 @@ class WorkflowEngine
     public function updateData(IrrDocument $doc, User $user, array $technical, array $financial, ?string $footnote): IrrDocument
     {
         return $this->tx($doc, function (IrrDocument $d) use ($user, $technical, $financial, $footnote) {
-            if (! in_array('edit', $this->actions($d, $user))) {
+            $actions = $this->actions($d, $user);
+            if (! in_array('edit', $actions)) {
                 throw new AuthorizationException('Anda tidak boleh mengubah data pada tahap ini.');
+            }
+            if (! in_array('paraf', $actions)) {
+                $footnote = $d->footnote; // Notes hanya boleh diisi Budget (pemegang aksi paraf)
             }
             $old = $d->only(['technical_info', 'financial_info', 'footnote']);
             $d->fill(['technical_info' => $technical, 'financial_info' => $financial, 'footnote' => $footnote, 'updated_by' => $user->id])->save();
@@ -83,7 +87,7 @@ class WorkflowEngine
         // Lalu dibaca bertahap (tanpa batas jumlah) agar dokumen lama yang masih menunggu tidak terlewat.
         $permits = ApprovalConfig::active()->where('nik', $u->nik)->pluck('permit_id')->unique()->all();
 
-        return IrrDocument::with('site:site_id,site_name', 'permit')->where('status', '!=', 'APPROVED')
+        return IrrDocument::with('site:site_id,site_name', 'permit')->withExists(['histories as revised' => fn ($h) => $h->where('action', 'RESUBMIT')])->where('status', '!=', 'APPROVED')
             ->where(fn ($q) => $q->where('created_by', $u->id)
                 ->orWhere(fn ($w) => $w->whereIn('permit_id', $permits)->where('status', '!=', 'DRAFT')))
             ->latest('id')->lazy(200)
@@ -134,10 +138,11 @@ class WorkflowEngine
     }
 
     /** Submit / resubmit sesuai posisi dokumen. */
-    public function submit(IrrDocument $doc, User $user): IrrDocument
+    public function submit(IrrDocument $doc, User $user, ?string $note = null): IrrDocument
     {
-        return $this->tx($doc, function (IrrDocument $d) use ($user) {
+        return $this->tx($doc, function (IrrDocument $d) use ($user, $note) {
             $resub = $d->status === 'REVISION_REQUIRED';
+            $note = $resub ? $note : null;
             $action = $resub ? 'RESUBMIT' : 'SUBMIT';
             $from = $resub ? $d->rejected_from_stage : $d->status;
 
@@ -146,15 +151,15 @@ class WorkflowEngine
                 if ($user->id !== $d->created_by) {
                     throw new AuthorizationException('Hanya pembuat dokumen yang bisa mengirimnya.');
                 }
-                $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', null, ['rejected_from_stage' => null]);
+                $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', $note, ['rejected_from_stage' => null]);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');
             } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
-                $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2');
+                $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2', $note);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
             } elseif ($resub && $from === 'VERIF_2') { // Checker 1 selesai merevisi; paraf lama tidak berlaku lagi
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
-                $this->move($d, $user, 'VERIF_2', $action, 'VERIF_2', null, ['rejected_from_stage' => null, 'initialed_document_path' => null]);
+                $this->move($d, $user, 'VERIF_2', $action, 'VERIF_2', $note, ['rejected_from_stage' => null, 'initialed_document_path' => null]);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
             } elseif ($from === 'PRE_APPROVED_PARAF') { // Checker 2 -> Approval 1
                 $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
@@ -162,7 +167,7 @@ class WorkflowEngine
                 $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', 1), 'Approval Level 1');
             } elseif ($resub && str_starts_with((string) $from, 'APPROVAL_LVL_')) { // Checker 2 setelah reject approver
                 $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
-                $this->resubmitToApproval($d, $user, (int) substr($from, 13));
+                $this->resubmitToApproval($d, $user, (int) substr($from, 13), $note);
             } else {
                 throw new DomainException("Dokumen berstatus {$d->status} tidak bisa disubmit.");
             }
@@ -241,11 +246,11 @@ class WorkflowEngine
     }
 
     // Kirim ulang ke approval setelah revisi, sesuai pengaturan workflow tipe 1 atau 2
-    private function resubmitToApproval(IrrDocument $d, User $user, int $rejectedLvl): void
+    private function resubmitToApproval(IrrDocument $d, User $user, int $rejectedLvl, ?string $note): void
     {
         $type2 = \App\Models\Setting::workflowType() === 2; // pengaturan global
         $lvl = $type2 ? 1 : $rejectedLvl; // Tipe 2: ulang dari level 1; Tipe 1: lanjut di level penolak
-        $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', null, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
+        $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', $note, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
         if (! $type2 && $rejectedLvl > 1) { // info saja ke level sebelumnya
             $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)');
         }
@@ -265,7 +270,8 @@ class WorkflowEngine
     // Kirim email pemberitahuan ke pihak berikutnya
     private function notifyNext(IrrDocument $d, array $to, string $what): void
     {
-        $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
+        // Setelah commit: API email yang lambat tidak boleh menahan kunci baris dan menunda status baru.
+        DB::afterCommit(fn () => $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}."));
     }
 
     // Jalankan perubahan dalam transaksi dan kunci barisnya agar dua user tidak mengubah bersamaan

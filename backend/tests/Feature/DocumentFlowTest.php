@@ -31,7 +31,7 @@ class DocumentFlowTest extends TestCase
         $base = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'month' => 7, 'year' => 2026];
 
         $this->as('111003')->post('/documents', $base + ['files' => $files()])->assertForbidden(); // bukan BR
-        $this->as('111001')->post('/documents', ['irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors('files.CUSTOMER_REVENUE');
+        $this->as('111001')->post('/documents', ['irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.PNL_HISTORY']);
         $this->post('/documents', $base)->assertSessionHasNoErrors()->assertRedirect(); // New: tanpa berkas wajib
         IrrDocument::query()->forceDelete(); // kosongkan data tes sampai benar-benar hilang
         $this->post('/documents', $base + ['files' => $files()])->assertRedirect();
@@ -63,7 +63,7 @@ class DocumentFlowTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $f = fn ($n) => UploadedFile::fake()->create($n, 10);
         $this->as('111001')->post('/documents', ['permit_id' => 'OPN', 'site_id' => 'JKT002', 'irr_type' => 'RENEWAL', 'month' => 7, 'year' => 2026,
-            'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf')]]);
+            'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf'), 'PNL_HISTORY' => $f('d.pdf')]]);
         $doc = IrrDocument::first();
         $this->assertSame('RENEWAL', $doc->irr_type);
         $this->post("/documents/{$doc->id}/submit");
@@ -76,9 +76,17 @@ class DocumentFlowTest extends TestCase
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'UPDATE_DATA']);
         $this->post("/documents/{$doc->id}/submit");
         $this->assertSame('VERIF_2', $doc->refresh()->status);
+        $this->assertNull($doc->footnote); // Notes dari Corporate Finance diabaikan
+        $brFile = $doc->attachments()->where('file_type', 'CUSTOMER_REVENUE')->first();
+        $this->post("/attachments/{$brFile->id}/replace", ['file' => $f('cf.pdf')])->assertForbidden(); // C1 sudah lewat gilirannya
+        $this->as('111003')->post("/attachments/{$brFile->id}/replace", ['file' => $f('budget.pdf')])->assertSessionHasNoErrors(); // Budget boleh ganti berkas BR
+        $this->assertSame(['budget.pdf', 2], array_values($doc->attachments()->where('file_type', 'CUSTOMER_REVENUE')->where('is_current', true)->first()->only(['original_name', 'version'])));
+        $this->as('111002');
         $this->put("/documents/{$doc->id}/data", ['technical' => [], 'financial' => []])->assertForbidden(); // C1 tidak boleh edit di Verif 2
 
-        $this->as('111003')->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action'); // paraf belum ada
+        $this->as('111003')->put("/documents/{$doc->id}/data", ['technical' => $doc->technical_info, 'financial' => $doc->financial_info, 'footnote' => "Scope MS
+Semua perangkat milik BM"])->assertSessionHasNoErrors();
+        $this->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action'); // paraf belum ada
         $this->get("/documents/{$doc->id}/pre-irr")->assertOk()->assertSee('IRR/OPN/07/2026/0001')->assertDontSee('Antena PKS BM')->assertSee('Cable FO 17')->assertDontSee('<script>', false)->assertSee('Biaya lain')->assertDontSee('Approved by')->assertSee('Prepared by')->assertSee('<p>Scope MS</p>', false)->assertSee('Renewal Site');
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'PRINT_PRE_IRR']);
         $this->post("/documents/{$doc->id}/paraf", ['file' => UploadedFile::fake()->create('x.exe', 1)])->assertSessionHasErrors('file');
@@ -98,7 +106,7 @@ class DocumentFlowTest extends TestCase
         $f = fn ($n) => UploadedFile::fake()->create($n, 10);
         foreach (['NEW', 'RENEWAL'] as $type) {
             $this->as('111001')->post('/documents', ['permit_id' => 'CMP', 'site_id' => 'JKT001', 'irr_type' => $type, 'month' => 7, 'year' => 2026,
-                'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf')]])->assertSessionHasNoErrors();
+                'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf'), 'PNL_HISTORY' => $f('d.pdf')]])->assertSessionHasNoErrors();
         }
         $this->assertSame(['IRR/CMP/07/2026/0001', 'IRR/CMP/07/2026/0002'], IrrDocument::orderBy('id')->pluck('document_no')->all());
         $this->get('/documents?type=RENEWAL')->assertInertia(fn ($p) => $p->has('docs.data', 1)->where('docs.data.0.irr_type', 'RENEWAL'));
@@ -125,7 +133,8 @@ class DocumentFlowTest extends TestCase
 
         $this->post("/documents/{$doc->id}/attachments", ['file_type' => 'LAYOUT_BUILDING', 'file' => $f('b2.pdf')]);
         $layout = $doc->attachments()->where('file_type', 'LAYOUT_BUILDING')->orderBy('version')->get();
-        $this->assertSame([[1, false], [2, true]], $layout->map(fn ($a) => [$a->version, $a->is_current])->all());
+        $this->assertSame([[1, true]], $layout->map(fn ($a) => [$a->version, $a->is_current])->all()); // Draft: tanpa riwayat versi
+        $this->assertSame('b2.pdf', $layout[0]->original_name);
         $this->assertSame(3, $doc->attachments()->where('is_current', true)->count());
 
         $this->post("/documents/{$doc->id}/submit");
@@ -238,8 +247,8 @@ class DocumentFlowTest extends TestCase
         foreach (['111004', '111000', '111090'] as $nik) {
             $this->as($nik)->get("/documents/{$doc->id}")->assertForbidden();
         }
-        $this->as('111001')->get('/dashboard')->assertInertia(fn ($p) => $p->where('kpi.active', 1));
-        $this->as('111090')->get('/dashboard')->assertInertia(fn ($p) => $p->where('kpi.active', 0));
+        $this->as('111001')->get('/dashboard')->assertInertia(fn ($p) => $p->where('kpi.progress', 1)->where('kpi.mine', 0));
+        $this->as('111090')->get('/dashboard')->assertInertia(fn ($p) => $p->where('kpi.progress', 0));
     }
 
     public function test_extra_supporting_files_are_optional_and_limited_to_stage_owners(): void
@@ -261,6 +270,16 @@ class DocumentFlowTest extends TestCase
         $this->as('111003')->post("/documents/{$doc->id}/extra", ['files' => [$f('x.pdf')]])->assertForbidden(); // Checker 2 belum gilirannya
         $this->as('111002')->post("/documents/{$doc->id}/extra", ['files' => []])->assertSessionHasErrors('files');
         $this->assertSame(4, $doc->attachments()->where('file_type', 'OTHER')->count());
+
+        // Ganti isi berkas tambahan: hanya peran pengunggahnya; setelah submit versi lama tetap tersimpan
+        $cfFile = $doc->attachments()->where('original_name', 'cf.xlsx')->first();
+        $brFile = $doc->attachments()->where('original_name', 'lagi.pdf')->first();
+        $this->post("/attachments/{$brFile->id}/replace", ['file' => $f('y.pdf')])->assertForbidden();
+        $this->post("/attachments/{$cfFile->id}/replace", ['file' => $f('cf2.xlsx')])->assertSessionHasNoErrors();
+        $new = $doc->attachments()->where('original_name', 'cf2.xlsx')->first();
+        $this->assertSame([2, $cfFile->id, true], [$new->version, $new->replaces_id, $new->is_current]);
+        $this->assertFalse($cfFile->refresh()->is_current);
+        $this->post("/attachments/{$cfFile->id}/replace", ['file' => $f('z.pdf')])->assertForbidden(); // versi lama tidak bisa diganti
     }
 
     public function test_pdf_and_images_open_inline_and_views_are_logged(): void

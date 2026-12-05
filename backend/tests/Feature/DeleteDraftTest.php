@@ -31,6 +31,16 @@ class DeleteDraftTest extends TestCase
         $this->assertSoftDeleted('irr_documents', ['id' => $doc->id]);
         $this->assertDatabaseHas('irr_activity_logs', ['irr_document_id' => $doc->id, 'event_type' => 'DELETE_DOC']);
         $this->get("/documents/{$doc->id}")->assertNotFound();
+        $this->get('/documents')->assertInertia(fn ($p) => $p->has('docs.data', 0));
+        // Pencarian per kolom
+        $this->draft();
+        foreach (['by=no&q=0002' => 1, 'by=product&q=IBC' => 1, 'by=site&q=JKT001' => 1, 'by=no&q=JKT001' => 0, 'q=JKT001' => 1, 'by=aneh&q=0002' => 1] as $query => $count) {
+            $this->get("/documents?{$query}")->assertInertia(fn ($p) => $p->has('docs.data', $count));
+        }
+        IrrDocument::query()->whereNull('deleted_at')->forceDelete(); // hanya draft tambahan; yang soft delete tetap
+        $this->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 1)->where('docs.data.0.revised', false));
+        $this->actingAs(User::where('nik', '111002')->first())->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 0));
+        $this->actingAs(User::where('nik', '111001')->first());
         $this->assertStringEndsWith('/0002', $this->draft()->document_no);
     }
 

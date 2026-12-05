@@ -82,7 +82,8 @@ class WorkflowTest extends TestCase
             $this->wf->approve($d, $this->u('111004'));
             $d = $this->wf->reject($d, $this->u('111005'), 'revisi'); // level 2 menolak
             $this->assertSame(['REVISION_REQUIRED', 'APPROVAL_LVL_2'], [$d->status, $d->rejected_from_stage]);
-            $d = $this->wf->submit($d, $this->u('111003'));
+            $d = $this->wf->submit($d, $this->u('111003'), 'sudah diperbaiki');
+            $this->assertSame(['RESUBMIT', 'sudah diperbaiki'], array_values($d->histories()->get()->last()->only(['action', 'reason'])));
             $this->assertSame(['IN_APPROVAL', $expectedLevel], [$d->status, $d->current_approval_level], "mode $mode");
         }
     }
