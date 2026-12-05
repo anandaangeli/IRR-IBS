@@ -2,6 +2,7 @@
 defineProps({ status: String });
 // Status => [label, warna latar+teks, warna titik]
 const map = {
+  DELETED: ['Terhapus', 'bg-slate-100 text-slate-500', 'bg-slate-300'],
   DRAFT: ['Draft', 'bg-slate-100 text-slate-700', 'bg-slate-400'],
   VERIF_1: ['Verifikasi 1', 'bg-amber-50 text-amber-800', 'bg-amber-500'],
   VERIF_2: ['Verifikasi 2', 'bg-amber-50 text-amber-800', 'bg-amber-500'],

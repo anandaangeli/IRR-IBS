@@ -66,7 +66,7 @@ return new class extends Migration
         Schema::create('irr_attachments', function (Blueprint $t) {
             $t->id();
             $t->foreignId('irr_document_id')->constrained()->cascadeOnDelete();
-            $t->string('file_type', 50); // CUSTOMER_REVENUE, LAYOUT_BUILDING, ANTENNA_POLE, INITIALED_PARAF, OTHER
+            $t->string('file_type', 50); // CUSTOMER_REVENUE, LAYOUT_BUILDING, ANTENNA_POLE, PNL_HISTORY, INITIALED_PARAF, OTHER
             $t->string('original_name');
             $t->string('file_path');
             $t->unsignedBigInteger('file_size');

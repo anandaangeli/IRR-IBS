@@ -45,7 +45,7 @@ const confirms = computed(() => ({
 // Hapus draft; server mengarahkan kembali ke daftar dokumen
 const deleteDraft = () => router.delete(`/documents/${props.doc.id}`, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
 // Tombol "Ya" di dialog: jalankan aksi sesuai dialog yang terbuka
-const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : modal.value === 'delete' ? deleteDraft() : doAction('submit'));
+const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : modal.value === 'delete' ? deleteDraft() : doAction('submit', revising.value ? { note: reason.value } : {}));
 // Unggah berkas wajib, berkas tambahan, dan PDF paraf
 const upload = (type, e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/attachments`, { file_type: type, file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 const addExtra = (e) => { const files = [...e.target.files]; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
@@ -74,6 +74,16 @@ const current = computed(() => {
 });
 // Dokumen sedang menunggu revisi?
 const revising = computed(() => props.doc.status === 'REVISION_REQUIRED');
+// Catatan perevisi dari kirim ulang terakhir; tampil sampai dokumen disetujui atau ditolak lagi
+const revisionNote = computed(() => (revising.value || props.doc.status === 'APPROVED' ? null : props.doc.histories.filter((h) => h.action === 'RESUBMIT' && h.reason).at(-1)));
+// Nama yang ditunggu tampil di tahapnya. Siap dikirim: yang ditunggu masih pemeriksa tahap Verification 2.
+const nameAt = computed(() => (props.doc.status === 'PRE_APPROVED_PARAF' ? 2 : current.value));
+const waitingText = computed(() => {
+  if (revising.value) return 'Waiting for revision';
+  const s = props.doc.status;
+  if (s === 'DRAFT' || s === 'PRE_APPROVED_PARAF') return 'Waiting for submission';
+  return s === 'IN_APPROVAL' ? 'Waiting for next approval' : 'Waiting for next verification';
+});
 
 // Form data Checker
 // Kotak hasil Financial Summary: wajib diisi.
@@ -102,7 +112,17 @@ const boxes = computed(() => [['br', 'Building Relation'], ['cf', 'Corporate Fin
 const allOpened = computed(() => boxes.value.every((b) => opened.value[b.k]));
 const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.filter((b) => opened.value[b.k] && b.files.length).map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
   : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value }]));
-const older = (a) => props.doc.attachments.filter((o) => !o.is_current && o.file_type === a.file_type);
+// Berkas tambahan: telusuri rantai penggantinya; jenis lain: semua versi lama berjenis sama
+const older = (a) => {
+  if (a.file_type !== 'OTHER') return props.doc.attachments.filter((o) => !o.is_current && o.file_type === a.file_type);
+  const chain = [];
+  for (let o = a; (o = props.doc.attachments.find((x) => x.id === o.replaces_id));) chain.unshift(o);
+  return chain;
+};
+const myRole = usePage().props.auth.user.role;
+// Budget (pemegang 'paraf') boleh mengganti semua berkas pendukung; peran lain hanya berkas tambahan perannya
+const canReplace = (a) => a.file_type !== 'INITIALED_PARAF' && (has('paraf') || (a.file_type === 'OTHER' && (has('upload') || has('edit')) && a.uploader?.role === myRole));
+const replaceFile = (a, e) => { const file = e.target.files[0]; if (file) router.post(`/attachments/${a.id}/replace`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 // Urutan dan format tampilan baca mengikuti lembar P&L cetak.
 const val = (v, kind) => (v === null || v === undefined || v === '' || Number(v) === 0 ? '-' : Number(v).toLocaleString('id-ID') + (kind === 'pct' ? '%' : ''));
 const siteRows = computed(() => [['Nama site', props.siteData.site_name, true], ['Alamat', props.siteData.address, true], ['Area', props.siteData.region], ['Tipe gedung', props.siteData.building_type],
@@ -122,7 +142,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
   <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
     <div>
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="font-mono text-2xl font-medium">{{ doc.document_no }}</h1>
+        <h1 class="font-mono text-2xl font-medium">{{ doc.document_no }}<span v-if="doc.histories.some((h) => h.action === 'RESUBMIT')" class="ml-2 text-mute print:hidden">(rev)</span></h1>
         <StatusBadge :status="doc.status" />
       </div>
       <p class="mt-1 text-sm text-mute">{{ siteData.site_name }}, {{ doc.permit?.permit_desc }}, {{ doc.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
@@ -143,6 +163,11 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
   <div v-if="rejection" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
     <div class="font-medium text-brand-dark">Ditolak di {{ stage(rejection.stage) }} oleh {{ rejection.user?.name }}</div>
     <div class="mt-0.5">{{ rejection.reason }}</div>
+  </div>
+
+  <div v-if="revisionNote" class="mb-4 rounded border border-line bg-paper px-4 py-3 text-sm">
+    <div class="font-medium">Catatan revisi dari {{ revisionNote.user?.name }} <span class="font-normal text-mute">{{ fmt(revisionNote.acted_at) }}</span></div>
+    <div class="mt-0.5 whitespace-pre-line break-words">{{ revisionNote.reason }}</div>
   </div>
 
   <div class="space-y-6">
@@ -206,7 +231,10 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
               <DynamicRows v-model="dataForm.financial.extra" />
             </div>
           </div>
-          <div><span class="label">Notes</span><RichText v-model="dataForm.footnote" /></div>
+          <div><span class="label">Notes</span>
+            <RichText v-if="has('paraf')" v-model="dataForm.footnote" />
+            <template v-else><div class="rich text-sm" v-html="doc.footnote || '-'"></div><p class="mt-1 text-xs text-mute">Hanya Budget yang bisa mengisi Notes.</p></template>
+          </div>
           <p v-for="(m, k) in dataForm.errors" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
           <button :disabled="dataForm.processing" class="btn-primary">Simpan data</button>
         </form>
@@ -283,6 +311,11 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
           <p class="mb-2 text-mute">Ganti berkas wajib (menjadi versi baru):</p>
           <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ label }}</span><input type="file" class="block w-full max-w-full truncate text-xs" @change="upload(type, $event)" /></div></div>
         </div>
+        <!-- Ganti berkas untuk pemeriksa: bentuknya sama dengan "Ganti berkas wajib" milik BR -->
+        <div v-if="!isApprover && currentFiles.some((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" class="mt-4 border-t border-line pt-4 text-sm">
+          <p class="mb-2 text-mute">Ganti berkas (menjadi versi baru):</p>
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="a in currentFiles.filter((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" :key="a.id" class="min-w-0"><label class="label !text-xs !text-mute" :for="`ganti-${a.id}`">{{ required[a.file_type] || a.original_name }}</label><input :id="`ganti-${a.id}`" type="file" class="block w-full max-w-full truncate text-xs" @change="replaceFile(a, $event)" /></div></div>
+        </div>
         <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
           <label class="label" for="extra">Tambah berkas pendukung (opsional)</label>
           <input id="extra" type="file" multiple class="block w-full max-w-full truncate text-xs" @change="addExtra" />
@@ -301,10 +334,11 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
               <Check v-if="i < current" class="h-3 w-3" /><span v-else-if="i === current" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
             </span>
             <div class="mt-1 text-[10px] leading-tight sm:text-xs" :class="i === current ? 'font-semibold' : i < current ? '' : 'text-mute'">{{ i < current && s.done ? s.done : s.label }}</div>
-            <div v-if="i < current && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
+            <div v-if="i === nameAt && waiting.length" class="text-[10px] leading-tight text-mute sm:text-xs">{{ waiting.join(', ') }}</div>
+            <div v-if="i < current && i !== nameAt && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
           </li>
         </ol>
-        <p v-if="waiting.length" class="mt-2 border-t border-line pt-2 text-sm" :class="revising ? 'font-medium text-brand-dark' : ''">{{ revising ? 'Waiting for revision from' : 'Waiting for' }} {{ waiting.join(', ') }}</p>
+        <p v-if="waiting.length" class="mt-2 border-t border-line pt-2 text-sm" :class="revising ? 'font-medium text-brand-dark' : ''">{{ waitingText }}</p>
       </section>
 
     <aside class="grid items-start gap-6 md:grid-cols-2">
@@ -356,8 +390,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full" :class="confirms.tone"><component :is="confirms.icon" class="h-7 w-7" /></span>
         <h3 class="mt-3 text-xl font-semibold">{{ confirms.title }}</h3>
         <p class="mt-1 text-sm text-mute">{{ confirms.warn }}</p>
-        <div v-if="modal === 'reject' || modal === 'approve'" class="mt-4 text-left">
-          <label class="label" for="why">{{ modal === 'reject' ? 'Alasan penolakan (wajib)' : 'Catatan (opsional)' }}</label>
+        <div v-if="modal === 'reject' || modal === 'approve' || (modal === 'submit' && revising)" class="mt-4 text-left">
+          <label class="label" for="why">{{ { reject: 'Alasan penolakan (wajib)', submit: 'Catatan revisi: apa yang sudah diperbaiki? (opsional)' }[modal] || 'Catatan (opsional)' }}</label>
           <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" autofocus />
           <p v-if="modal === 'reject'" class="mt-1 text-xs text-mute">Tulis alasan yang jelas, minimal 5 huruf atau angka.</p>
           <p v-if="errors.reason" role="alert" class="mt-1 text-sm text-brand-dark">{{ errors.reason }}</p>

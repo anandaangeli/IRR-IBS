@@ -1,18 +1,16 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import AdminNav from '../../Components/AdminNav.vue';
 import ApprovalFlow from '../../Components/ApprovalFlow.vue';
+import SearchBar from '../../Components/SearchBar.vue';
 
 defineOptions({ layout: AppLayout });
 // Satu halaman untuk semua master data (site, produk, approval matrix, pengguna); kolomnya datang dari server
-const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array });
+const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array, searchBy: Array });
 
-const q = ref(props.filters.q || '');
-// Pencarian dengan jeda 300 ms
-let t;
-watch(q, () => { clearTimeout(t); t = setTimeout(() => router.get(`/admin/${props.resource}`, { q: q.value }, { preserveState: true, replace: true }), 300); });
+const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState: true, replace: true });
 
 // Kolom yang tampil di tabel (yang bertanda list)
 const listFields = computed(() => props.config.fields.filter((f) => f.list));
@@ -61,7 +59,8 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
     <div><h2 class="text-base font-semibold">{{ config.title }}</h2><p v-if="config.hint" class="max-w-2xl text-sm text-mute">{{ config.hint }}</p></div>
     <button class="btn-brand shrink-0" @click="open(null)">Tambah</button>
   </div>
-  <input v-model="q" placeholder="Cari" aria-label="Cari" class="field mb-4 !w-72" />
+  <!-- key: tiap master data punya kotak cari sendiri; approval matrix hanya dicari per produk -->
+  <SearchBar :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="matrix ? null : searchBy" @search="search" />
   <div v-if="$page.props.errors.delete" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ $page.props.errors.delete }}</div>
 
   <ApprovalFlow v-if="matrix" :matrix="matrix" @edit="open" @add="addFor" @remove="remove" />

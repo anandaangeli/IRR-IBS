@@ -18,7 +18,7 @@ class AuthTest extends TestCase
         $this->post('/login', ['login' => '111001', 'password' => 'password'])->assertRedirect('/dashboard');
         $this->post('/logout');
         $this->post('/login', ['login' => 'approver1@ibs.id', 'password' => 'password'])->assertRedirect('/dashboard');
-        $this->get('/dashboard')->assertOk()->assertInertia(fn ($p) => $p->component('Dashboard')->has('kpi.approval')->where('auth.user.nik', '111004'));
+        $this->get('/dashboard')->assertOk()->assertInertia(fn ($p) => $p->component('Dashboard')->has('kpi.mine')->where('auth.user.nik', '111004'));
     }
 
     public function test_deep_link_requires_login_then_returns_to_document(): void

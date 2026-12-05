@@ -16,7 +16,7 @@ class IrrReportController extends Controller
     {
         // Admin memantau semua dokumen (hanya baca); peran lain hanya dokumen yang melibatkannya.
         return ($r->user()->role === 'ADMIN' ? IrrDocument::query() : IrrDocument::involving($r->user()))
-            ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => $w->where('document_no', 'like', "%{$v}%")->orWhere('site_id', 'like', "%{$v}%")))
+            ->search($r->q, $r->by)
             ->when($r->status, fn ($q, $v) => $q->where('status', $v))
             ->when($r->permit_id, fn ($q, $v) => $q->where('permit_id', $v))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type));
@@ -71,7 +71,7 @@ class IrrReportController extends Controller
     {
         [$rows, $levels] = $this->timeline($r, true);
 
-        return Inertia::render('Reports/Timeline', ['rows' => $rows, 'levels' => $levels, 'filters' => $r->only('q', 'status', 'permit_id', 'type'), 'permits' => $this->permits()]);
+        return Inertia::render('Reports/Timeline', ['rows' => $rows, 'levels' => $levels, 'filters' => $r->only('q', 'by', 'status', 'permit_id', 'type'), 'permits' => $this->permits()]);
     }
 
     // Unduh laporan sebagai file Excel

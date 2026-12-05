@@ -33,6 +33,26 @@ class IrrDocument extends Model
                 ->where(fn ($y) => $y->whereIn('status', ['IN_APPROVAL', 'APPROVED'])->orWhere('rejected_from_stage', 'like', 'APPROVAL_LVL_%'))));
     }
 
+    /** Pencarian daftar dokumen. $by: no | product | site; kosong = semuanya. */
+    public function scopeSearch(Builder $q, ?string $term, ?string $by = null): Builder
+    {
+        if (($term = trim((string) $term)) === '') {
+            return $q;
+        }
+        $like = "%{$term}%";
+        $in = [
+            'no' => fn ($w) => $w->orWhere('document_no', 'like', $like),
+            'product' => fn ($w) => $w->orWhere('permit_id', 'like', $like)->orWhereHas('permit', fn ($p) => $p->where('permit_desc', 'like', $like)),
+            'site' => fn ($w) => $w->orWhere('site_id', 'like', $like)->orWhereHas('site', fn ($s) => $s->where('site_name', 'like', $like)),
+        ];
+
+        return $q->where(function ($w) use ($in, $by) {
+            foreach (isset($in[$by]) ? [$in[$by]] : $in as $add) {
+                $add($w);
+            }
+        });
+    }
+
     // Apakah user ini boleh melihat dokumen ini
     public function isInvolving(User $u): bool
     {
