@@ -1,24 +1,16 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
+import { Search } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
-import SearchBar from '../../Components/SearchBar.vue';
 
 defineOptions({ layout: AppLayout });
 const props = defineProps({ docs: Object, filters: Object });
-// Filter pencarian, jenis, dan status; dipulihkan dari URL saat halaman dibuka lagi
-const q = ref(props.filters.q || '');
-const by = ref(props.filters.by || '');
-const searchBy = [['no', 'Nomor dokumen'], ['product', 'Produk'], ['site', 'Site']];
-const search = (v) => { q.value = v.q; by.value = v.by; };
+// Filter produk dan status; diterapkan saat tombol Cari ditekan, dipulihkan dari URL
+const permit = ref(props.filters.permit_id || '');
 const status = ref(props.filters.status || '');
-const type = ref(props.filters.type || '');
-let t;
-watch([q, by, status, type], () => {
-  clearTimeout(t);
-  t = setTimeout(() => router.get('/documents', { q: q.value, by: by.value, status: status.value, type: type.value }, { preserveState: true, replace: true }), 300);
-});
+const apply = () => router.get('/documents', { permit_id: permit.value, status: status.value }, { preserveState: true, replace: true });
 // Tombol "Buat IRR" hanya untuk Building Relation (INITIATOR)
 const isBr = usePage().props.auth.user.role === 'INITIATOR';
 // Kode status => label untuk dropdown filter
@@ -33,19 +25,18 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
     <Link v-if="isBr" href="/documents/create" class="btn-brand">Buat IRR</Link>
   </div>
 
-  <div class="mb-4 flex flex-wrap gap-3">
-    <SearchBar :q="q" :by="by" :options="searchBy" @search="search" />
-    <select v-model="type" aria-label="Jenis IRR" class="field !w-44">
-      <option value="">Semua jenis</option>
-      <option value="NEW">New</option>
-      <option value="RENEWAL">Renewal</option>
+  <form class="card mb-4 flex flex-wrap items-end gap-3 p-4" @submit.prevent="apply">
+    <select v-model="permit" aria-label="Produk" class="field !w-40">
+        <option value="">Semua produk</option>
+        <option v-for="p in ['CMP', 'IBC', 'OPN']" :key="p" :value="p">{{ p }}</option>
     </select>
     <select v-model="status" aria-label="Status" class="field !w-48">
-      <option value="">Semua status</option>
-      <option v-for="(label, s) in statuses" :key="s" :value="s">{{ label }}</option>
-      <option v-if="isBr" value="DELETED">Terhapus (draft saya)</option>
+        <option value="">Semua status</option>
+        <option v-for="(label, s) in statuses" :key="s" :value="s">{{ label }}</option>
+        <option v-if="isBr" value="DELETED">Terhapus (draft saya)</option>
     </select>
-  </div>
+    <button type="submit" class="btn-brand"><Search class="h-4 w-4" />Cari</button>
+  </form>
 
   <div class="card overflow-x-auto">
     <table class="w-full text-left text-sm">

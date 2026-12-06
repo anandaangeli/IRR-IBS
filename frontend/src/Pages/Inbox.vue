@@ -23,7 +23,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
 <template>
   <h1 class="mb-1 text-2xl font-semibold">Antrean saya</h1>
   <p class="mb-4 text-sm text-mute">Dokumen yang menunggu tindakan Anda.</p>
-  <div class="mb-4 flex flex-wrap items-center gap-3">
+  <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
     <SearchBar :options="searchBy" @search="(v) => (term = v)" />
     <span v-if="term.q" class="text-sm text-mute">{{ shown.length }} dari {{ docs.length }} dokumen</span>
   </div>

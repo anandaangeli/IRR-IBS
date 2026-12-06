@@ -58,10 +58,11 @@ class IrrDocumentController extends Controller
             ->when($deleted, fn ($q) => $q->onlyTrashed()->where('created_by', $r->user()->id))
             ->search($r->q, $r->by)
             ->when($r->status && ! $deleted, fn ($q) => $q->where('status', $r->status))
+            ->when($r->permit_id, fn ($q, $v) => $q->where('permit_id', $v))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
             ->latest('id')->paginate(10)->withQueryString();
 
-        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('q', 'by', 'status', 'type')]);
+        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('permit_id', 'status')]);
     }
 
     // Form buat dokumen baru
