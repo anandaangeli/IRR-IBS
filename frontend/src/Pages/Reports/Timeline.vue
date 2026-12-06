@@ -38,11 +38,19 @@ const statuses = { DRAFT: 'Draft', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi
 
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Laporan</h1>
-  <div class="mb-4 flex flex-wrap items-center gap-3">
+  <div class="card mb-4 flex flex-wrap items-end gap-x-6 gap-y-3 p-4">
     <SearchBar :q="f.q" :by="f.by" :options="searchBy" @search="(v) => Object.assign(f, v)" />
-    <select v-model="f.permit_id" aria-label="Produk" class="field !w-36"><option value="">Semua produk</option><option v-for="p in permits" :key="p" :value="p">{{ p }}</option></select>
-    <select v-model="f.type" aria-label="Jenis" class="field !w-40"><option value="">Semua jenis</option><option value="NEW">New</option><option value="RENEWAL">Renewal</option></select>
-    <select v-model="f.status" aria-label="Status" class="field !w-44"><option value="">Semua status</option><option v-for="(l, s) in statuses" :key="s" :value="s">{{ l }}</option></select>
+    <div class="flex flex-wrap items-end gap-3 border-l border-line pl-6 max-sm:border-0 max-sm:pl-0">
+      <label class="block text-xs font-medium text-mute">Produk
+        <select v-model="f.permit_id" class="field mt-1 !w-36"><option value="">Semua produk</option><option v-for="p in permits" :key="p" :value="p">{{ p }}</option></select>
+      </label>
+      <label class="block text-xs font-medium text-mute">Jenis IRR
+        <select v-model="f.type" class="field mt-1 !w-40"><option value="">Semua jenis</option><option value="NEW">New</option><option value="RENEWAL">Renewal</option></select>
+      </label>
+      <label class="block text-xs font-medium text-mute">Status
+        <select v-model="f.status" class="field mt-1 !w-44"><option value="">Semua status</option><option v-for="(l, s) in statuses" :key="s" :value="s">{{ l }}</option></select>
+      </label>
+    </div>
     <a :href="exportUrl" class="btn-ghost ml-auto"><Download class="h-4 w-4" />Export Excel</a>
   </div>
 

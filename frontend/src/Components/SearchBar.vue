@@ -13,12 +13,12 @@ watch(text, (v) => { if (!v.trim()) search(); });
 </script>
 
 <template>
-  <form class="flex flex-wrap items-center gap-2" role="search" @submit.prevent="search">
+  <form class="flex flex-wrap items-center gap-3" role="search" @submit.prevent="search">
     <select v-if="options" v-model="field" aria-label="Cari berdasarkan" class="field !w-44">
       <option value="">Semua kolom</option>
       <option v-for="[v, l] in options" :key="v" :value="v">{{ l }}</option>
     </select>
-    <input v-model="text" type="search" aria-label="Kata kunci" placeholder="Kata kunci" class="field !w-56" />
+    <input v-model="text" type="search" aria-label="Kata kunci" placeholder="Ketik kata kunci..." class="field !w-64" />
     <button type="submit" class="btn-brand"><Search class="h-4 w-4" />Cari</button>
   </form>
 </template>
