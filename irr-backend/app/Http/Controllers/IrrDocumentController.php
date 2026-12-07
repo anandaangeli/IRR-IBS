@@ -49,20 +49,24 @@ class IrrDocumentController extends Controller
         return $irrType === 'RENEWAL' ? self::REQUIRED : [];
     }
 
-    // Daftar dokumen milik user, bisa dicari dan difilter, 10 per halaman
+    // Daftar dokumen yang melibatkan user (draft terhapus: semua), bisa dicari dan difilter, 10 per halaman
     public function index(Request $r)
     {
-        $deleted = $r->status === 'DELETED'; // draft terhapus milik sendiri
-        $docs = IrrDocument::involving($r->user())->with('site:site_id,site_name')
+        $deleted = $r->status === 'DELETED'; // draft terhapus bisa dilihat semua user, hanya daftar
+        $docs = IrrDocument::query()->with('site:site_id,site_name')
             ->withExists(['histories as revised' => fn ($h) => $h->where('action', 'RESUBMIT')])
-            ->when($deleted, fn ($q) => $q->onlyTrashed()->where('created_by', $r->user()->id))
+            ->when($deleted, fn ($q) => $q->onlyTrashed()->with('creator:id,name')->latest('deleted_at'), fn ($q) => $q->involving($r->user()))
             ->search($r->q, $r->by)
             ->when($r->status && ! $deleted, fn ($q) => $q->where('status', $r->status))
             ->when($r->permit_id, fn ($q, $v) => $q->where('permit_id', $v))
+            ->when($r->year, fn ($q, $v) => $q->where('year', $v))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
             ->latest('id')->paginate(10)->withQueryString();
 
-        return Inertia::render('Documents/Index', ['docs' => $docs, 'filters' => $r->only('permit_id', 'status')]);
+        // Pilihan tahun dari dokumen yang bisa tampil: yang melibatkan user dan yang terhapus
+        $years = IrrDocument::withTrashed()->where(fn ($w) => $w->where(fn ($x) => $x->involving($r->user()))->orWhereNotNull('deleted_at'))->distinct()->orderByDesc('year')->pluck('year');
+
+        return Inertia::render('Documents/Index', ['docs' => $docs, 'years' => $years, 'filters' => $r->only('permit_id', 'status', 'year', 'q')]);
     }
 
     // Form buat dokumen baru

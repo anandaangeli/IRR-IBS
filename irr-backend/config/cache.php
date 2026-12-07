@@ -6,12 +6,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Cache Store
+    | Penyimpanan Cache Bawaan
     |--------------------------------------------------------------------------
     |
-    | This option controls the default cache store that will be used by the
-    | framework. This connection is utilized if another isn't explicitly
-    | specified when running a cache operation inside the application.
+    | Opsi ini menentukan penyimpanan cache bawaan yang dipakai framework.
+    | Koneksi ini dipakai jika tidak ada koneksi lain yang disebutkan secara
+    | khusus saat menjalankan operasi cache di aplikasi.
     |
     */
 
@@ -19,15 +19,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cache Stores
+    | Daftar Penyimpanan Cache
     |--------------------------------------------------------------------------
     |
-    | Here you may define all of the cache "stores" for your application as
-    | well as their drivers. You may even define multiple stores for the
-    | same cache driver to group types of items stored in your caches.
+    | Di sini Anda dapat mendefinisikan semua "store" cache aplikasi beserta
+    | driver-nya. Anda juga bisa membuat beberapa store dengan driver yang
+    | sama untuk mengelompokkan jenis data yang disimpan di cache.
     |
-    | Supported drivers: "array", "database", "file", "memcached",
-    |                    "redis", "dynamodb", "octane", "null"
+    | Driver yang didukung: "array", "database", "file", "memcached", "redis",
+    | "dynamodb", "octane", "null"
     |
     */
 
@@ -94,12 +94,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cache Key Prefix
+    | Awalan Kunci Cache
     |--------------------------------------------------------------------------
     |
-    | When utilizing the APC, database, memcached, Redis, and DynamoDB cache
-    | stores, there might be other applications using the same cache. For
-    | that reason, you may prefix every cache key to avoid collisions.
+    | Saat memakai penyimpanan cache APC, database, memcached, Redis, atau
+    | DynamoDB, bisa jadi ada aplikasi lain yang memakai cache yang sama.
+    | Karena itu, Anda dapat memberi awalan pada setiap kunci cache agar tidak
+    | bertabrakan.
     |
     */
 
