@@ -3,18 +3,18 @@ import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AppLayout from '../Layouts/AppLayout.vue';
 import StatusBadge from '../Components/StatusBadge.vue';
-import SearchBar from '../Components/SearchBar.vue';
+import DocFilter from '../Components/DocFilter.vue';
 
 defineOptions({ layout: AppLayout });
 const props = defineProps({ docs: Array });
-// Kata kunci dan kolom yang sedang dipakai (diisi saat Cari ditekan)
-const term = ref({ q: '', by: '' });
-const searchBy = [['no', 'Nomor dokumen'], ['product', 'Produk'], ['site', 'Site']];
-const columns = { no: ['document_no'], product: ['permit_desc'], site: ['site_name', 'site_id'] };
+// Filter yang sedang dipakai; disaring langsung di browser
+const term = ref({ permit_id: '', status: '', q: '' });
+const filtering = computed(() => Object.values(term.value).some(Boolean));
 const shown = computed(() => {
-  const t = term.value.q.toLowerCase();
-  const keys = columns[term.value.by] || Object.values(columns).flat();
-  return t ? props.docs.filter((d) => keys.some((k) => (d[k] || '').toLowerCase().includes(t))) : props.docs;
+  const { permit_id, status, q } = term.value;
+  const t = q.toLowerCase();
+  return props.docs.filter((d) => (!permit_id || d.permit_id === permit_id) && (!status || d.status === status)
+    && (!t || [d.document_no, d.permit_id, d.permit_desc, d.site_name, d.site_id].some((v) => (v || '').toLowerCase().includes(t))));
 });
 // Format tanggal Indonesia, mis. 03 Des 2026
 const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -24,8 +24,8 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
   <h1 class="mb-1 text-2xl font-semibold">Antrean saya</h1>
   <p class="mb-4 text-sm text-mute">Dokumen yang menunggu tindakan Anda.</p>
   <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-    <SearchBar :options="searchBy" @search="(v) => (term = v)" />
-    <span v-if="term.q" class="text-sm text-mute">{{ shown.length }} dari {{ docs.length }} dokumen</span>
+    <DocFilter @search="(v) => (term = v)" />
+    <span v-if="filtering" class="text-sm text-mute">{{ shown.length }} dari {{ docs.length }} dokumen</span>
   </div>
   <div class="card overflow-x-auto">
     <table class="w-full text-left text-sm">
@@ -41,7 +41,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
           <td class="px-4 py-3"><StatusBadge :status="d.status" /></td>
           <td class="px-4 py-3 text-mute">{{ date(d.updated_at) }}</td>
         </tr>
-        <tr v-if="!shown.length"><td colspan="6" class="px-4 py-10 text-center text-mute">{{ docs.length ? 'Tidak ada dokumen yang cocok dengan pencarian.' : 'Tidak ada dokumen yang menunggu Anda.' }}</td></tr>
+        <tr v-if="!shown.length"><td colspan="6" class="px-4 py-10 text-center text-mute">{{ docs.length ? 'Tidak ada dokumen yang cocok dengan filter.' : 'Tidak ada dokumen yang menunggu Anda.' }}</td></tr>
       </tbody>
     </table>
   </div>

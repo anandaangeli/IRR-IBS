@@ -42,6 +42,22 @@ class AdminTest extends TestCase
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'MASTER_DATA', 'description' => 'Ubah mode alur setelah reject']);
     }
 
+    // Satu kali tambah berlaku untuk semua produk yang dicentang; yang sudah ada dilewati
+    public function test_approval_add_to_many_permits_at_once(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $row = ['type' => 'APPROVAL', 'lvl_approval' => 6, 'nik' => '111004', 'email_approval' => 'approver1@ibs.id'];
+        $count = fn () => ApprovalConfig::where('lvl_approval', 6)->count();
+
+        $this->post('/admin/approvals', $row + ['permit_ids' => ['IBC']])->assertSessionHasNoErrors();
+        $this->post('/admin/approvals', $row + ['permit_ids' => ['CMP', 'IBC', 'OPN']])->assertSessionHasNoErrors();
+        $this->assertSame(3, $count()); // IBC tidak dobel
+
+        $this->post('/admin/approvals', $row + ['permit_ids' => []])->assertSessionHasErrors('permit_ids');
+        $this->post('/admin/approvals', $row + ['permit_ids' => ['XXX']])->assertSessionHasErrors('permit_ids.0');
+    }
+
     public function test_approval_matrix_delegation_and_user_password(): void
     {
         $this->seed(DatabaseSeeder::class);

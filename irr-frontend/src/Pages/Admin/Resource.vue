@@ -16,8 +16,11 @@ const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState:
 const listFields = computed(() => props.config.fields.filter((f) => f.list));
 const editing = ref(null); // null | 'new' | id
 const confirmDelete = ref(null);
-// Nilai awal form kosong (checkbox default dicentang)
-const blank = () => Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'checkbox' ? true : '']));
+// Nilai awal form kosong (checkbox default dicentang); permit_ids dipakai approval matrix saat menambah
+const blank = () => ({
+  ...Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'checkbox' ? true : ''])),
+  ...(props.resource === 'approvals' && { permit_ids: [] }),
+});
 const form = useForm(blank());
 
 // Buka form: tambah baru (tanpa row) atau ubah data (dengan row)
@@ -27,10 +30,15 @@ function open(row) {
   form.defaults(row ? Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'password' ? '' : row[f.name] ?? (f.type === 'checkbox' ? false : '')])) : blank()).reset();
 }
 // Tambah orang di approval matrix dengan produk yang sudah terpilih
-function addFor(permitId) { open(null); form.defaults({ ...blank(), permit_id: permitId }).reset(); }
+function addFor(permitId) { open(null); form.defaults({ ...blank(), permit_ids: [permitId] }).reset(); }
 // Matrix approval: gabungkan "Tipe" + "Level" jadi satu pilihan "Langkah"
 const isMatrix = computed(() => props.resource === 'approvals');
-const formFields = computed(() => (isMatrix.value ? props.config.fields.filter((f) => !['type', 'lvl_approval'].includes(f.name)) : props.config.fields));
+// Saat menambah, pilihan produk diganti kotak centang (bisa lebih dari satu)
+const manyPermits = computed(() => isMatrix.value && editing.value === 'new');
+const permitOptions = computed(() => props.config.fields.find((f) => f.name === 'permit_id')?.options ?? []);
+const formFields = computed(() => (isMatrix.value
+  ? props.config.fields.filter((f) => !['type', 'lvl_approval', ...(manyPermits.value ? ['permit_id'] : [])].includes(f.name))
+  : props.config.fields));
 // Pilihan "Langkah" = gabungan tipe dan level, mis. APPROVAL|2
 const langkahOptions = [
   { v: 'CHECKER1|1', l: 'Checker 1' }, { v: 'CHECKER2|1', l: 'Checker 2' },
@@ -57,7 +65,8 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
   <AdminNav />
   <div class="mb-4 flex items-center justify-between gap-3">
     <div><h2 class="text-base font-semibold">{{ config.title }}</h2><p v-if="config.hint" class="max-w-2xl text-sm text-mute">{{ config.hint }}</p></div>
-    <button class="btn-brand shrink-0" @click="open(null)">Tambah</button>
+    <!-- Approval matrix sudah punya "+ Tambah orang" di bawah tabelnya -->
+    <button v-if="!matrix" class="btn-brand shrink-0" @click="open(null)">Tambah</button>
   </div>
   <!-- key: tiap master data punya kotak cari sendiri; approval matrix hanya dicari per produk -->
   <SearchBar :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="matrix ? null : searchBy" @search="search" />
@@ -87,14 +96,22 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
   </div>
 
   <div v-if="editing" class="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto bg-ink/50 p-4" @click.self="editing = null">
-    <form class="card my-8 w-full max-w-lg space-y-3 p-6" @submit.prevent="save">
-      <h3 class="text-base font-semibold">{{ editing === 'new' ? 'Tambah' : 'Ubah' }} {{ config.title.toLowerCase() }}</h3>
+    <!-- Dua kolom di layar lebar agar form tidak memanjang -->
+    <form class="card my-8 grid w-full max-w-xl gap-3 p-6 sm:grid-cols-2" @submit.prevent="save">
+      <h3 class="text-base font-semibold sm:col-span-2">{{ editing === 'new' ? 'Tambah' : 'Ubah' }} {{ config.title.toLowerCase() }}</h3>
       <div v-if="isMatrix">
         <label class="label" for="f-langkah">Langkah</label>
         <select id="f-langkah" v-model="langkah" class="field"><option value="">Pilih</option><option v-for="o in langkahOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
         <p v-if="form.errors.type || form.errors.lvl_approval" class="mt-1 text-sm text-brand-dark">{{ form.errors.type || form.errors.lvl_approval }}</p>
       </div>
-      <div v-for="f in formFields" :key="f.name">
+      <fieldset v-if="manyPermits" class="sm:col-span-2">
+        <legend class="label">Produk</legend>
+        <div class="flex flex-wrap gap-4">
+          <label v-for="p in permitOptions" :key="p" class="flex items-center gap-2 text-sm"><input v-model="form.permit_ids" type="checkbox" :value="p" class="accent-brand" /> {{ p }}</label>
+        </div>
+        <p v-if="form.errors.permit_ids" class="mt-1 text-sm text-brand-dark">{{ form.errors.permit_ids }}</p>
+      </fieldset>
+      <div v-for="f in formFields" :key="f.name" :class="{ 'sm:col-span-2': ['textarea', 'checkbox'].includes(f.type) }">
         <label v-if="f.type === 'checkbox'" class="flex items-center gap-2 text-sm"><input v-model="form[f.name]" type="checkbox" class="accent-brand" /> {{ f.label }}</label>
         <template v-else>
           <label class="label" :for="`f-${f.name}`">{{ f.label }}</label>
@@ -104,7 +121,7 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
         </template>
         <p v-if="form.errors[f.name]" class="mt-1 text-sm text-brand-dark">{{ form.errors[f.name] }}</p>
       </div>
-      <div class="flex justify-end gap-2 pt-2"><button type="button" class="btn-ghost" @click="editing = null">Batal</button><button :disabled="form.processing" class="btn-primary">Simpan</button></div>
+      <div class="flex justify-end gap-2 pt-2 sm:col-span-2"><button type="button" class="btn-ghost" @click="editing = null">Batal</button><button :disabled="form.processing" class="btn-primary">Simpan</button></div>
     </form>
   </div>
 </template>

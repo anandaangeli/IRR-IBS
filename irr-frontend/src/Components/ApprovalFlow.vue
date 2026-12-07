@@ -8,12 +8,12 @@ const emit = defineEmits(['edit', 'add', 'remove']);
 // Produk yang sedang dipilih di dropdown, dan datanya
 const permitId = ref(props.matrix[0]?.permit_id ?? '');
 const current = computed(() => props.matrix.find((p) => p.permit_id === permitId.value));
-// Ratakan langkah jadi baris tabel; langkah tanpa orang tetap tampil sebagai "Belum ada orang"
-const rows = computed(() => (current.value?.steps ?? []).flatMap((s, n) => (s.items.length ? s.items.map((i, k) => ({ ...i, step: s.label, no: k === 0 ? n + 1 : '', first: k === 0 })) : [{ id: `kosong-${n}`, step: s.label, no: n + 1, empty: true, first: true }])));
+// Ratakan langkah jadi baris tabel, nomor dan langkah ditulis di tiap baris; langkah tanpa orang tetap tampil sebagai "Belum ada orang"
+const rows = computed(() => (current.value?.steps ?? []).flatMap((s, n) => (s.items.length ? s.items.map((i) => ({ ...i, step: s.label, no: n + 1 })) : [{ id: `kosong-${n}`, step: s.label, no: n + 1, empty: true }])));
 // Label untuk konfigurasi yang belum/tidak lagi berlaku
 const state = { upcoming: 'Belum berlaku', expired: 'Kedaluwarsa' };
-// Teks masa berlaku, "Selalu" jika tanpa batas tanggal
-const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${i.valid_to || '…'}` : 'Selalu');
+// Teks masa berlaku, "-" jika tanpa batas tanggal
+const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${i.valid_to || '…'}` : '-');
 </script>
 
 <template>
@@ -31,7 +31,7 @@ const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${
       <tbody class="divide-y divide-line">
         <tr v-for="r in rows" :key="r.id" :class="r.state && r.state !== 'active' ? 'text-mute' : ''">
           <td class="px-4 py-2.5">{{ r.no }}</td>
-          <td class="px-4 py-2.5 font-medium">{{ r.first ? r.step : '' }}</td>
+          <td class="px-4 py-2.5 font-medium">{{ r.step }}</td>
           <template v-if="r.empty"><td colspan="4" class="px-4 py-2.5 text-brand-dark">Belum ada orang</td></template>
           <template v-else>
             <td class="px-4 py-2.5">{{ r.name }}</td>
