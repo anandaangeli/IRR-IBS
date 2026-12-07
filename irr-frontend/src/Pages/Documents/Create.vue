@@ -13,7 +13,10 @@ const month = now.getMonth() + 1; // bulan dan tahun otomatis (hanya untuk prati
 const year = now.getFullYear();
 // Data form yang dikirim ke server saat disimpan
 const form = useForm({ permit_id: '', site_id: '', site_info: {}, irr_type: 'NEW', extra: [], files: {} });
-watch(() => form.irr_type, (t) => { if (t === 'RENEWAL') form.extra = []; }); // berkas tambahan tidak berlaku untuk Renewal
+watch(() => form.irr_type, (t) => {
+  if (t === 'RENEWAL') form.extra = []; // berkas tambahan tidak berlaku untuk Renewal
+  form.files = Object.fromEntries(Object.entries(form.files).filter(([k]) => k in props.required[t])); // buang berkas yang kotaknya tidak tampil
+});
 // Contoh nomor dokumen, hasil pencarian site, dan site yang dipilih
 const preview = ref('');
 const siteQ = ref('');
@@ -89,11 +92,10 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
     </section>
 
     <section class="min-w-0 space-y-4">
-      <div v-if="form.irr_type === 'NEW'" class="card p-6 text-sm text-mute">IRR New tidak perlu mengunggah berkas wajib di sini. Datanya diisi lewat form tersendiri.</div>
-      <div v-else class="card space-y-3 p-6">
+      <div class="card space-y-3 p-6">
         <h2 class="card-title !mb-0">Berkas pendukung</h2>
         <p class="text-sm text-mute">Semuanya wajib. PDF, Excel, Word, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
-        <label v-for="(label, type) in required" :key="type" class="block min-w-0 cursor-pointer rounded border border-dashed border-line px-4 py-3 text-sm hover:border-ink"
+        <label v-for="(label, type) in required[form.irr_type]" :key="type" class="block min-w-0 cursor-pointer rounded border border-dashed border-line px-4 py-3 text-sm hover:border-ink"
           :class="form.files[type] ? 'border-solid bg-paper' : ''" @dragover.prevent @drop.prevent="drop(type, $event)">
           <span class="font-medium">{{ label }}</span>
           <span class="mt-0.5 flex min-w-0 items-center gap-1.5" :class="form.files[type] ? 'text-ink' : 'text-mute'"><Paperclip class="h-3.5 w-3.5 shrink-0" /><span class="min-w-0 truncate" :title="form.files[type]?.name">{{ form.files[type]?.name || 'Seret berkas ke sini atau klik' }}</span></span>

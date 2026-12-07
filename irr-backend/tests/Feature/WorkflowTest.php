@@ -70,7 +70,7 @@ class WorkflowTest extends TestCase
         $this->wf->submit($d, $this->u('111002'));
         $d = $this->wf->reject($d, $this->u('111003'), 'capex salah'); // C2 -> C1
         $this->assertSame('VERIF_2', $d->rejected_from_stage);
-        $this->wf->submit($d, $this->u('111002')); // C1 resubmit -> VERIF_2
+        $this->wf->submit($d, $this->u('111002')); // C1 kirim ulang -> VERIF_2
         $this->assertSame('VERIF_2', $d->refresh()->status);
     }
 

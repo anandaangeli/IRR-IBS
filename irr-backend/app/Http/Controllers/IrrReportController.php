@@ -22,7 +22,7 @@ class IrrReportController extends Controller
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type));
     }
 
-    // ---- Timeline Tracker ----
+    // ---- Pelacak linimasa (Timeline Tracker) ----
 
     // Ambil dokumen lalu ubah jadi baris laporan; $paginate=false untuk export Excel (semua baris)
     private function timeline(Request $r, bool $paginate)
@@ -43,9 +43,9 @@ class IrrReportController extends Controller
     {
         $by = fn (string $role) => $d->histories->filter(fn ($h) => $h->user?->role === $role && in_array($h->action, ['SUBMIT', 'RESUBMIT']))->last()?->acted_at;
         $points = [$d->created_at,
-            $d->histories->where('stage', 'DRAFT')->whereIn('action', ['SUBMIT', 'RESUBMIT'])->last()?->acted_at, // BR submit
-            $by('CHECKER1'),  // Corporate Finance submit
-            $by('CHECKER2'),  // Budget submit
+            $d->histories->where('stage', 'DRAFT')->whereIn('action', ['SUBMIT', 'RESUBMIT'])->last()?->acted_at, // Waktu BR mengirim
+            $by('CHECKER1'),  // Waktu Corporate Finance mengirim
+            $by('CHECKER2'),  // Waktu Budget mengirim
         ];
         for ($i = 1; $i <= $levels; $i++) {
             $points[] = $d->histories->where('stage', "APPROVAL_LVL_{$i}")->where('action', 'APPROVE')->last()?->acted_at;

@@ -32,8 +32,8 @@ class DocumentFlowTest extends TestCase
 
         $this->as('111003')->post('/documents', $base + ['files' => $files()])->assertForbidden(); // bukan BR
         $this->as('111001')->post('/documents', ['irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.PNL_HISTORY']);
-        $this->post('/documents', $base)->assertSessionHasNoErrors()->assertRedirect(); // New: tanpa berkas wajib
-        IrrDocument::query()->forceDelete(); // kosongkan data tes sampai benar-benar hilang
+        $this->post('/documents', $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.LAYOUT_BUILDING'])
+            ->assertSessionDoesntHaveErrors(['files.ANTENNA_POLE', 'files.PNL_HISTORY']); // New: hanya dua berkas wajib
         $this->post('/documents', $base + ['files' => $files()])->assertRedirect();
         $doc = IrrDocument::first();
         $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->missing('doc.logs')); // log tidak terlihat oleh user biasa
@@ -55,6 +55,24 @@ class DocumentFlowTest extends TestCase
         $this->as('111001')->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('actions', ['upload', 'submit'])->where('rejection.reason', 'kurang lengkap'));
         $this->get("/attachments/{$doc->attachments->first()->id}/download")->assertOk();
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'DOWNLOAD_FILE']);
+    }
+
+    // Draft New tanpa salah satu berkas wajib tidak bisa dikirim
+    public function test_new_requires_two_files_before_submit(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $f = fn ($n) => UploadedFile::fake()->create($n, 10);
+        $this->as('111001')->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW',
+            'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf')]])->assertSessionHasNoErrors();
+        $doc = IrrDocument::first();
+        $doc->attachments()->where('file_type', 'LAYOUT_BUILDING')->delete();
+
+        $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('missing', ['LAYOUT_BUILDING'])->has('required', 2));
+        $this->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action');
+        $this->post("/documents/{$doc->id}/attachments", ['file_type' => 'LAYOUT_BUILDING', 'file' => $f('b2.pdf')]);
+        $this->post("/documents/{$doc->id}/submit")->assertSessionHasNoErrors();
+        $this->assertSame('VERIF_1', $doc->refresh()->status);
     }
 
     public function test_checkers_edit_data_paraf_print_and_reach_approval(): void
@@ -102,7 +120,7 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
     {
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->seed(DatabaseSeeder::class); // seeder idempotent
+        $this->seed(DatabaseSeeder::class); // seeder aman dijalankan ulang
         $f = fn ($n) => UploadedFile::fake()->create($n, 10);
         foreach (['NEW', 'RENEWAL'] as $type) {
             $this->as('111001')->post('/documents', ['permit_id' => 'CMP', 'site_id' => 'JKT001', 'irr_type' => $type, 'month' => 7, 'year' => 2026,

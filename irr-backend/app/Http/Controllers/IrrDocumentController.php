@@ -43,10 +43,13 @@ class IrrDocumentController extends Controller
 
     public function __construct(private WorkflowEngine $wf) {}
 
-    /** Berkas wajib hanya untuk Renewal; New memakai form tersendiri. */
+    // Berkas wajib untuk New; Renewal mewajibkan semua jenis di REQUIRED
+    private const REQUIRED_NEW = ['CUSTOMER_REVENUE', 'LAYOUT_BUILDING'];
+
+    // Daftar berkas wajib sesuai jenis IRR
     private function requiredFor(?string $irrType): array
     {
-        return $irrType === 'RENEWAL' ? self::REQUIRED : [];
+        return $irrType === 'RENEWAL' ? self::REQUIRED : array_intersect_key(self::REQUIRED, array_flip(self::REQUIRED_NEW));
     }
 
     // Daftar dokumen yang melibatkan user (draft terhapus: semua), bisa dicari dan difilter, 10 per halaman
@@ -74,7 +77,7 @@ class IrrDocumentController extends Controller
     {
         return Inertia::render('Documents/Create', [
             'permits' => MasterPermit::where('is_active', true)->get(['permit_id', 'permit_desc']),
-            'required' => self::REQUIRED,
+            'required' => ['NEW' => $this->requiredFor('NEW'), 'RENEWAL' => $this->requiredFor('RENEWAL')],
         ]);
     }
 
@@ -90,7 +93,7 @@ class IrrDocumentController extends Controller
             'irr_type' => 'required|in:NEW,RENEWAL',
         ];
         foreach (self::REQUIRED as $type => $_) {
-            $rules["files.$type"] = ($r->irr_type === 'RENEWAL' ? 'required|' : 'nullable|').self::FILE_RULE;
+            $rules["files.$type"] = (isset($this->requiredFor($r->irr_type)[$type]) ? 'required|' : 'nullable|').self::FILE_RULE;
         }
         $rules['extra'] = 'nullable|array|max:10';
         $rules['extra.*'] = self::FILE_RULE;
