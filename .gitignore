@@ -1,12 +1,12 @@
 # Backend
-/backend/.phpunit.cache
-/backend/vendor
-/backend/public/build
-/backend/public/hot
-/backend/public/storage
-/backend/storage/*.key
-/backend/storage/pail
-/backend/auth.json
+/irr-backend/.phpunit.cache
+/irr-backend/vendor
+/irr-backend/public/build
+/irr-backend/public/hot
+/irr-backend/public/storage
+/irr-backend/storage/*.key
+/irr-backend/storage/pail
+/irr-backend/auth.json
 .env
 .env.backup
 .env.production
@@ -15,7 +15,7 @@ Homestead.json
 Homestead.yaml
 
 # Frontend
-/frontend/node_modules
+/irr-frontend/node_modules
 npm-debug.log
 yarn-error.log
 
@@ -27,3 +27,10 @@ yarn-error.log
 /.zed
 /.playwright-mcp
 node_modules
+
+# Folder ini tidak boleh ada di root repo (pernah ikut ter-commit)
+/vendor
+/storage
+/bootstrap
+/database
+/public
