@@ -4,12 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Authentication Defaults
+    | Pengaturan Bawaan Autentikasi
     |--------------------------------------------------------------------------
     |
-    | This option defines the default authentication "guard" and password
-    | reset "broker" for your application. You may change these values
-    | as required, but they're a perfect start for most applications.
+    | Opsi ini menentukan "guard" autentikasi dan "broker" reset kata sandi
+    | bawaan aplikasi. Anda boleh mengubahnya sesuai kebutuhan, tetapi nilai
+    | ini sudah pas untuk sebagian besar aplikasi.
     |
     */
 
@@ -20,18 +20,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Authentication Guards
+    | Guard Autentikasi
     |--------------------------------------------------------------------------
     |
-    | Next, you may define every authentication guard for your application.
-    | Of course, a great default configuration has been defined for you
-    | which utilizes session storage plus the Eloquent user provider.
+    | Selanjutnya, Anda dapat mendefinisikan setiap guard autentikasi
+    | aplikasi. Konfigurasi bawaan yang baik sudah disediakan, yaitu memakai
+    | penyimpanan sesi dan penyedia pengguna Eloquent.
     |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
+    | Setiap guard autentikasi memiliki penyedia pengguna (user provider),
+    | yang menentukan cara data pengguna diambil dari database atau sistem
+    | penyimpanan lain yang dipakai aplikasi. Umumnya memakai Eloquent.
     |
-    | Supported: "session"
+    | Didukung: "session"
     |
     */
 
@@ -44,18 +44,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | User Providers
+    | Penyedia Pengguna (User Provider)
     |--------------------------------------------------------------------------
     |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
+    | Setiap guard autentikasi memiliki penyedia pengguna, yang menentukan
+    | cara data pengguna diambil dari database atau sistem penyimpanan lain
+    | yang dipakai aplikasi. Umumnya memakai Eloquent.
     |
-    | If you have multiple user tables or models you may configure multiple
-    | providers to represent the model / table. These providers may then
-    | be assigned to any extra authentication guards you have defined.
+    | Jika Anda punya beberapa tabel atau model pengguna, Anda dapat mengatur
+    | beberapa penyedia untuk mewakili tiap model / tabel. Penyedia tersebut
+    | lalu bisa dipasangkan ke guard tambahan yang Anda definisikan.
     |
-    | Supported: "database", "eloquent"
+    | Didukung: "database", "eloquent"
     |
     */
 
@@ -73,20 +73,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Resetting Passwords
+    | Reset Kata Sandi
     |--------------------------------------------------------------------------
     |
-    | These configuration options specify the behavior of Laravel's password
-    | reset functionality, including the table utilized for token storage
-    | and the user provider that is invoked to actually retrieve users.
+    | Opsi ini mengatur perilaku fitur reset kata sandi Laravel, termasuk
+    | tabel untuk menyimpan token dan penyedia pengguna yang dipanggil untuk
+    | mengambil data pengguna.
     |
-    | The expiry time is the number of minutes that each reset token will be
-    | considered valid. This security feature keeps tokens short-lived so
-    | they have less time to be guessed. You may change this as needed.
+    | Waktu kedaluwarsa (expire) adalah jumlah menit setiap token reset
+    | dianggap masih berlaku. Fitur keamanan ini membuat token berumur pendek
+    | sehingga lebih sulit ditebak. Ubah sesuai kebutuhan.
     |
-    | The throttle setting is the number of seconds a user must wait before
-    | generating more password reset tokens. This prevents the user from
-    | quickly generating a very large amount of password reset tokens.
+    | Pengaturan throttle adalah jumlah detik pengguna harus menunggu sebelum
+    | membuat token reset lagi. Ini mencegah pengguna membuat token reset
+    | dalam jumlah sangat banyak secara cepat.
     |
     */
 
@@ -101,12 +101,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Password Confirmation Timeout
+    | Batas Waktu Konfirmasi Kata Sandi
     |--------------------------------------------------------------------------
     |
-    | Here you may define the amount of seconds before a password confirmation
-    | window expires and users are asked to re-enter their password via the
-    | confirmation screen. By default, the timeout lasts for three hours.
+    | Di sini Anda dapat menentukan jumlah detik sebelum jendela konfirmasi
+    | kata sandi kedaluwarsa dan pengguna diminta memasukkan ulang kata
+    | sandinya di layar konfirmasi. Bawaannya tiga jam.
     |
     */
 

@@ -4,13 +4,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Third Party Services
+    | Layanan Pihak Ketiga
     |--------------------------------------------------------------------------
     |
-    | This file is for storing the credentials for third party services such
-    | as Mailgun, Postmark, AWS and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | File ini tempat menyimpan kredensial layanan pihak ketiga seperti
+    | Mailgun, Postmark, AWS, dan lainnya. File ini menjadi lokasi baku untuk
+    | informasi semacam itu, sehingga paket-paket punya satu file yang lazim
+    | untuk mencari kredensial layanan.
     |
     */
 

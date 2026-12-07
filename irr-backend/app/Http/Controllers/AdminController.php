@@ -130,11 +130,39 @@ class AdminController extends Controller
     public function store(Request $r, string $resource)
     {
         $d = $this->def($resource);
+        if ($resource === 'approvals' && $r->has('permit_ids')) {
+            return $this->storeApprovals($r, $d);
+        }
         $data = $r->validate($d['rules']);
         $m = $d['model']::create($data);
         AuditLogService::record('MASTER_DATA', "Tambah {$d['title']} #{$m->id}", null, null, collect($data)->except('password')->all());
 
         return back()->with('success', 'Data ditambahkan.');
+    }
+
+    // Tambah satu orang ke beberapa produk sekaligus; baris yang sudah persis ada dilewati
+    private function storeApprovals(Request $r, array $d)
+    {
+        $rules = collect($d['rules'])->except('permit_id')->all();
+        $data = $r->validate($rules + ['permit_ids' => 'required|array|min:1', 'permit_ids.*' => 'distinct|exists:master_permits,permit_id']);
+        $row = collect($data)->except('permit_ids')->all();
+
+        $added = 0;
+        foreach ($data['permit_ids'] as $permit) {
+            $new = ['permit_id' => $permit] + $row;
+            $exists = ApprovalConfig::where(collect($new)->only('permit_id', 'type', 'lvl_approval', 'nik')->all())
+                ->get()->contains(fn ($c) => $c->valid_fr?->toDateString() === ($new['valid_fr'] ?? null)
+                    && $c->valid_to?->toDateString() === ($new['valid_to'] ?? null));
+            if ($exists) {
+                continue;
+            }
+            $m = ApprovalConfig::create($new);
+            AuditLogService::record('MASTER_DATA', "Tambah {$d['title']} #{$m->id}", null, null, $new);
+            $added++;
+        }
+        $skipped = count($data['permit_ids']) - $added;
+
+        return back()->with('success', "Ditambahkan ke {$added} produk.".($skipped ? " {$skipped} dilewati karena sudah ada." : ''));
     }
 
     // Ubah data; password kosong berarti tidak diganti

@@ -39,7 +39,7 @@ class DeleteDraftTest extends TestCase
         }
         IrrDocument::query()->whereNull('deleted_at')->forceDelete(); // hanya draft tambahan; yang soft delete tetap
         $this->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 1)->where('docs.data.0.revised', false));
-        $this->actingAs(User::where('nik', '111002')->first())->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 0));
+        $this->actingAs(User::where('nik', '111002')->first())->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 1)->has('docs.data.0.creator.name')->has('docs.data.0.deleted_at')); // semua user bisa melihat
         $this->actingAs(User::where('nik', '111001')->first());
         $this->assertStringEndsWith('/0002', $this->draft()->document_no);
     }

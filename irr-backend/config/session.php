@@ -6,15 +6,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Session Driver
+    | Driver Sesi Bawaan
     |--------------------------------------------------------------------------
     |
-    | This option determines the default session driver that is utilized for
-    | incoming requests. Laravel supports a variety of storage options to
-    | persist session data. Database storage is a great default choice.
+    | Opsi ini menentukan driver sesi bawaan untuk request yang masuk. Laravel
+    | mendukung berbagai cara penyimpanan data sesi. Penyimpanan di database
+    | adalah pilihan bawaan yang baik.
     |
-    | Supported: "file", "cookie", "database", "apc",
-    |            "memcached", "redis", "dynamodb", "array"
+    | Didukung: "file", "cookie", "database", "apc", "memcached", "redis",
+    | "dynamodb", "array"
     |
     */
 
@@ -22,13 +22,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Lifetime
+    | Masa Berlaku Sesi
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the number of minutes that you wish the session
-    | to be allowed to remain idle before it expires. If you want them
-    | to expire immediately when the browser is closed then you may
-    | indicate that via the expire_on_close configuration option.
+    | Di sini Anda dapat menentukan berapa menit sesi boleh diam (tanpa
+    | aktivitas) sebelum kedaluwarsa. Jika ingin sesi langsung berakhir saat
+    | browser ditutup, atur lewat opsi expire_on_close.
     |
     */
 
@@ -38,12 +37,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Encryption
+    | Enkripsi Sesi
     |--------------------------------------------------------------------------
     |
-    | This option allows you to easily specify that all of your session data
-    | should be encrypted before it's stored. All encryption is performed
-    | automatically by Laravel and you may use the session like normal.
+    | Opsi ini membuat semua data sesi dienkripsi sebelum disimpan. Seluruh
+    | enkripsi dilakukan otomatis oleh Laravel dan sesi tetap bisa dipakai
+    | seperti biasa.
     |
     */
 
@@ -51,12 +50,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session File Location
+    | Lokasi File Sesi
     |--------------------------------------------------------------------------
     |
-    | When utilizing the "file" session driver, the session files are placed
-    | on disk. The default storage location is defined here; however, you
-    | are free to provide another location where they should be stored.
+    | Saat memakai driver sesi "file", file sesi disimpan di disk. Lokasi
+    | bawaannya didefinisikan di sini, tetapi Anda bebas memakai lokasi lain.
     |
     */
 
@@ -64,12 +62,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Database Connection
+    | Koneksi Database untuk Sesi
     |--------------------------------------------------------------------------
     |
-    | When using the "database" or "redis" session drivers, you may specify a
-    | connection that should be used to manage these sessions. This should
-    | correspond to a connection in your database configuration options.
+    | Saat memakai driver sesi "database" atau "redis", Anda dapat menentukan
+    | koneksi yang dipakai untuk mengelola sesi. Nilainya harus sesuai dengan
+    | salah satu koneksi di konfigurasi database.
     |
     */
 
@@ -77,12 +75,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Database Table
+    | Tabel Database untuk Sesi
     |--------------------------------------------------------------------------
     |
-    | When using the "database" session driver, you may specify the table to
-    | be used to store sessions. Of course, a sensible default is defined
-    | for you; however, you're welcome to change this to another table.
+    | Saat memakai driver sesi "database", Anda dapat menentukan tabel
+    | penyimpan sesi. Nilai bawaan yang wajar sudah disediakan, tetapi boleh
+    | diganti ke tabel lain.
     |
     */
 
@@ -90,14 +88,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Cache Store
+    | Penyimpanan Cache untuk Sesi
     |--------------------------------------------------------------------------
     |
-    | When using one of the framework's cache driven session backends, you may
-    | define the cache store which should be used to store the session data
-    | between requests. This must match one of your defined cache stores.
+    | Saat memakai backend sesi berbasis cache, Anda dapat menentukan store
+    | cache yang menyimpan data sesi antar-request. Nilainya harus sama dengan
+    | salah satu store cache yang didefinisikan.
     |
-    | Affects: "apc", "dynamodb", "memcached", "redis"
+    | Berlaku untuk: "apc", "dynamodb", "memcached", "redis"
     |
     */
 
@@ -105,12 +103,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Sweeping Lottery
+    | Undian Pembersihan Sesi
     |--------------------------------------------------------------------------
     |
-    | Some session drivers must manually sweep their storage location to get
-    | rid of old sessions from storage. Here are the chances that it will
-    | happen on a given request. By default, the odds are 2 out of 100.
+    | Beberapa driver sesi harus membersihkan sendiri sesi lama dari tempat
+    | penyimpanannya. Ini adalah peluang pembersihan terjadi pada suatu
+    | request. Bawaannya 2 dari 100.
     |
     */
 
@@ -118,12 +116,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Cookie Name
+    | Nama Cookie Sesi
     |--------------------------------------------------------------------------
     |
-    | Here you may change the name of the session cookie that is created by
-    | the framework. Typically, you should not need to change this value
-    | since doing so does not grant a meaningful security improvement.
+    | Di sini Anda dapat mengganti nama cookie sesi yang dibuat framework.
+    | Umumnya nilai ini tidak perlu diubah karena tidak menambah keamanan
+    | secara berarti.
     |
     */
 
@@ -134,12 +132,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Cookie Path
+    | Path Cookie Sesi
     |--------------------------------------------------------------------------
     |
-    | The session cookie path determines the path for which the cookie will
-    | be regarded as available. Typically, this will be the root path of
-    | your application, but you're free to change this when necessary.
+    | Path cookie sesi menentukan path tempat cookie dianggap tersedia.
+    | Umumnya berupa path utama aplikasi, tetapi boleh diubah bila perlu.
     |
     */
 
@@ -147,12 +144,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Session Cookie Domain
+    | Domain Cookie Sesi
     |--------------------------------------------------------------------------
     |
-    | This value determines the domain and subdomains the session cookie is
-    | available to. By default, the cookie will be available to the root
-    | domain and all subdomains. Typically, this shouldn't be changed.
+    | Nilai ini menentukan domain dan subdomain yang dapat mengakses cookie
+    | sesi. Bawaannya, cookie tersedia untuk domain utama dan semua subdomain.
+    | Umumnya tidak perlu diubah.
     |
     */
 
@@ -160,12 +157,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | HTTPS Only Cookies
+    | Cookie Khusus HTTPS
     |--------------------------------------------------------------------------
     |
-    | By setting this option to true, session cookies will only be sent back
-    | to the server if the browser has a HTTPS connection. This will keep
-    | the cookie from being sent to you when it can't be done securely.
+    | Jika bernilai true, cookie sesi hanya dikirim kembali ke server bila
+    | browser memakai koneksi HTTPS. Ini mencegah cookie terkirim saat tidak
+    | bisa dilakukan secara aman.
     |
     */
 
@@ -173,12 +170,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | HTTP Access Only
+    | Akses Hanya lewat HTTP
     |--------------------------------------------------------------------------
     |
-    | Setting this value to true will prevent JavaScript from accessing the
-    | value of the cookie and the cookie will only be accessible through
-    | the HTTP protocol. It's unlikely you should disable this option.
+    | Jika bernilai true, JavaScript tidak bisa membaca isi cookie dan cookie
+    | hanya dapat diakses lewat protokol HTTP. Sebaiknya opsi ini jangan
+    | dimatikan.
     |
     */
 
@@ -186,16 +183,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Same-Site Cookies
+    | Cookie Same-Site
     |--------------------------------------------------------------------------
     |
-    | This option determines how your cookies behave when cross-site requests
-    | take place, and can be used to mitigate CSRF attacks. By default, we
-    | will set this value to "lax" to permit secure cross-site requests.
+    | Opsi ini menentukan perilaku cookie saat terjadi request lintas situs,
+    | dan bisa dipakai untuk mengurangi serangan CSRF. Bawaannya bernilai
+    | "lax" agar request lintas situs yang aman tetap diizinkan.
     |
-    | See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
+    | Lihat:
+    | https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
     |
-    | Supported: "lax", "strict", "none", null
+    | Didukung: "lax", "strict", "none", null
     |
     */
 
@@ -203,12 +201,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Partitioned Cookies
+    | Cookie Terpartisi
     |--------------------------------------------------------------------------
     |
-    | Setting this value to true will tie the cookie to the top-level site for
-    | a cross-site context. Partitioned cookies are accepted by the browser
-    | when flagged "secure" and the Same-Site attribute is set to "none".
+    | Jika bernilai true, cookie diikat ke situs tingkat atas untuk konteks
+    | lintas situs. Cookie terpartisi diterima browser bila ditandai "secure"
+    | dan atribut Same-Site bernilai "none".
     |
     */
 

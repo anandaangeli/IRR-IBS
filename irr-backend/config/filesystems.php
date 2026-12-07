@@ -4,12 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Filesystem Disk
+    | Disk Filesystem Bawaan
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the default filesystem disk that should be used
-    | by the framework. The "local" disk, as well as a variety of cloud
-    | based disks are available to your application for file storage.
+    | Di sini Anda dapat menentukan disk filesystem bawaan yang dipakai
+    | framework. Disk "local" maupun berbagai disk berbasis cloud tersedia
+    | bagi aplikasi untuk menyimpan file.
     |
     */
 
@@ -17,14 +17,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Filesystem Disks
+    | Daftar Disk Filesystem
     |--------------------------------------------------------------------------
     |
-    | Below you may configure as many filesystem disks as necessary, and you
-    | may even configure multiple disks for the same driver. Examples for
-    | most supported storage drivers are configured here for reference.
+    | Di bawah ini Anda dapat mengatur disk filesystem sebanyak yang
+    | dibutuhkan, termasuk beberapa disk dengan driver yang sama. Contoh untuk
+    | sebagian besar driver yang didukung disediakan sebagai acuan.
     |
-    | Supported drivers: "local", "ftp", "sftp", "s3"
+    | Driver yang didukung: "local", "ftp", "sftp", "s3"
     |
     */
 
@@ -64,12 +64,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Symbolic Links
+    | Tautan Simbolis (Symbolic Link)
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the symbolic links that will be created when the
-    | `storage:link` Artisan command is executed. The array keys should be
-    | the locations of the links and the values should be their targets.
+    | Di sini Anda dapat mengatur tautan simbolis yang dibuat saat perintah
+    | Artisan `storage:link` dijalankan. Kunci array adalah lokasi tautan dan
+    | nilainya adalah folder tujuannya.
     |
     */
 
