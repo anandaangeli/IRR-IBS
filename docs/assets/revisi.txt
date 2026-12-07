@@ -1,0 +1,9 @@
+1. kurang upload berkas di br
+2. timeline nama dihilangkan, nama dimunculkan pada progress bar
+3. dokumen terhapus pada semua user
+4. tinjau tidak perlu langsung tampil
+5. tanggalan otorisasi user tambahkan
+6. nik tidak bisa ditambah (perlu cek)
+7. status data crtd gak perlu di log (save as draft contohnya) kalo udah di submit jadi rilis
+8. inisiator dibuang
+9. tambah produk di pencarian dokumen irr (filter tahun tambah)
