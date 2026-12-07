@@ -17,7 +17,7 @@ irr-system/
 │   ├── sys-config/         .env Docker, uploads.ini, remoteip.conf, entrypoint.sh
 │   ├── Dockerfile
 │   └── docker-compose.yml  frontend + backend + db (MySQL)
-└── docs/                   Dokumentasi dan aset referensi
+└── docs/                   Checklist SIT dan aset referensi
 ```
 
 Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan permintaan lain ke container `backend` (Laravel).
@@ -33,10 +33,35 @@ docker compose exec backend php artisan db:seed --force   # sekali saja, data co
 ```
 
 - Aplikasi: http://localhost:8081
-- Akun contoh: lihat `../docs/panduan-uji-coba.md` (password `password`, hanya untuk uji coba)
+- Akun contoh: lihat [Akun contoh](#akun-contoh)
 - Password database selain bawaan: isi `DB_PASSWORD` di `sys-config/.env`, lalu tambahkan `--env-file sys-config/.env` pada perintah `docker compose`.
 
 Mengulang dari bersih (menghapus semua data): `docker compose down -v`.
+
+## Akun contoh
+
+Dibuat oleh perintah `db:seed`. Masuk memakai email atau NIK, password semuanya `password`. Hanya untuk uji coba, ganti sebelum dipakai sungguhan.
+
+| NIK | Email | Peran |
+|---|---|---|
+| 111000 | admin@ibs.id | Admin |
+| 111001 | br@ibs.id | Initiator (BR) |
+| 111002 | cf@ibs.id | Checker 1 (Corporate Finance) |
+| 111003 | budget@ibs.id | Checker 2 (Budget) |
+| 111004 - 111008 | approver1@ibs.id - approver5@ibs.id | Approval tahap 1 - 5 |
+| 111009 | cc@ibs.id | CC (hanya menerima salinan email) |
+
+Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
+
+## QR di dokumen cetak
+
+QR berisi tautan verifikasi yang diawali `APP_URL` di `irr-backend/sys-config/.env`. Agar bisa dipindai dari HP:
+
+1. Isi `APP_URL` dengan alamat yang bisa dijangkau HP, misalnya `http://192.168.1.10:8081`, bukan `localhost`.
+2. Terapkan dengan `docker compose up -d` di folder `irr-backend`.
+3. Sambungkan HP ke jaringan yang sama, lalu cetak ulang dokumennya.
+
+Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bisa dibuka lagi. Untuk dokumen resmi, pakai domain atau IP tetap.
 
 ## Pengembangan lokal
 
