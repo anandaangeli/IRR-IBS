@@ -1,23 +1,20 @@
 <script setup>
-import { computed, reactive, watch } from 'vue';
+import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Download } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
-import SearchBar from '../../Components/SearchBar.vue';
+import DocFilter from '../../Components/DocFilter.vue';
 
 defineOptions({ layout: AppLayout });
 // Tombol export Excel hanya untuk Admin
 const isAdmin = computed(() => usePage().props.auth.user.role === 'ADMIN');
 const props = defineProps({ rows: Object, levels: Number, filters: Object, permits: Array });
 
-// Filter laporan; berubah => ambil ulang data (dengan jeda 300 ms)
-const searchBy = [['no', 'Nomor dokumen'], ['product', 'Produk'], ['site', 'Site']];
-const f = reactive({ q: '', by: '', status: '', permit_id: '', type: '', ...props.filters });
-let t;
-watch(f, () => { clearTimeout(t); t = setTimeout(() => router.get('/reports/timeline', f, { preserveState: true, replace: true }), 300); });
+// Filter diterapkan di server dan disimpan di URL
+const apply = (v) => router.get('/reports/timeline', v, { preserveState: true, replace: true });
 // Alamat unduh Excel yang membawa filter yang sedang aktif
-const exportUrl = computed(() => '/reports/timeline/export?' + new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([, v]) => v))));
+const exportUrl = computed(() => '/reports/timeline/export?' + new URLSearchParams(Object.fromEntries(Object.entries(props.filters).filter(([, v]) => v))));
 
 // Judul kolom tahap: tetap + satu kolom per level approval
 const cols = computed(() => ['Dibuat', 'Submit BR', 'Submit Verif 1', 'Submit Verif 2', ...Array.from({ length: props.levels }, (_, i) => `Approval ${i + 1}`)]);
@@ -32,26 +29,15 @@ const dur = (s) => {
   const d = Math.floor(s / 86400), h = Math.round((s % 86400) / 3600);
   return h ? `${d} hr ${h} jam` : `${d} hr`;
 };
-// Kode status => label
-const statuses = { DRAFT: 'Draft', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi 2', PRE_APPROVED_PARAF: 'Siap dikirim', IN_APPROVAL: 'Dalam approval', APPROVED: 'Disetujui', REVISION_REQUIRED: 'Perlu revisi' };
 </script>
 
 <template>
-  <h1 class="mb-5 text-2xl font-semibold">Laporan</h1>
-  <div class="card mb-4 flex flex-wrap items-end gap-x-6 gap-y-3 p-4">
-    <SearchBar :q="f.q" :by="f.by" :options="searchBy" @search="(v) => Object.assign(f, v)" />
-    <div class="flex flex-wrap items-end gap-3 border-l border-line pl-6 max-sm:border-0 max-sm:pl-0">
-      <label class="block text-xs font-medium text-mute">Produk
-        <select v-model="f.permit_id" class="field mt-1 !w-36"><option value="">Semua produk</option><option v-for="p in permits" :key="p" :value="p">{{ p }}</option></select>
-      </label>
-      <label class="block text-xs font-medium text-mute">Jenis IRR
-        <select v-model="f.type" class="field mt-1 !w-40"><option value="">Semua jenis</option><option value="NEW">New</option><option value="RENEWAL">Renewal</option></select>
-      </label>
-      <label class="block text-xs font-medium text-mute">Status
-        <select v-model="f.status" class="field mt-1 !w-44"><option value="">Semua status</option><option v-for="(l, s) in statuses" :key="s" :value="s">{{ l }}</option></select>
-      </label>
-    </div>
-    <a :href="exportUrl" class="btn-ghost ml-auto"><Download class="h-4 w-4" />Export Excel</a>
+  <div class="mb-5 flex items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold">Laporan</h1>
+    <a :href="exportUrl" class="btn-ghost"><Download class="h-4 w-4" />Export Excel</a>
+  </div>
+  <div class="card mb-4 p-4">
+    <DocFilter :filters="filters" :permits="permits" with-type @search="apply" />
   </div>
 
   <div class="card overflow-x-auto">

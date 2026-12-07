@@ -4,12 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Queue Connection Name
+    | Nama Koneksi Antrean Bawaan
     |--------------------------------------------------------------------------
     |
-    | Laravel's queue supports a variety of backends via a single, unified
-    | API, giving you convenient access to each backend using identical
-    | syntax for each. The default queue connection is defined below.
+    | Antrean (queue) Laravel mendukung berbagai backend lewat satu API yang
+    | seragam, sehingga setiap backend bisa diakses dengan sintaks yang sama.
+    | Koneksi antrean bawaan didefinisikan di bawah.
     |
     */
 
@@ -17,14 +17,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Queue Connections
+    | Koneksi Antrean
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the connection options for every queue backend
-    | used by your application. An example configuration is provided for
-    | each backend supported by Laravel. You're also free to add more.
+    | Di sini Anda dapat mengatur opsi koneksi untuk setiap backend antrean
+    | yang dipakai aplikasi. Tersedia contoh konfigurasi untuk setiap backend
+    | yang didukung Laravel. Anda juga bebas menambah yang lain.
     |
-    | Drivers: "sync", "database", "beanstalkd", "sqs", "redis", "null"
+    | Driver: "sync", "database", "beanstalkd", "sqs", "redis", "null"
     |
     */
 
@@ -76,12 +76,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Job Batching
+    | Pengelompokan Job (Job Batching)
     |--------------------------------------------------------------------------
     |
-    | The following options configure the database and table that store job
-    | batching information. These options can be updated to any database
-    | connection and table which has been defined by your application.
+    | Opsi berikut mengatur database dan tabel penyimpan informasi kelompok
+    | job. Nilainya bisa diganti ke koneksi database dan tabel mana pun yang
+    | sudah didefinisikan aplikasi.
     |
     */
 
@@ -92,14 +92,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Failed Queue Jobs
+    | Job Antrean yang Gagal
     |--------------------------------------------------------------------------
     |
-    | These options configure the behavior of failed queue job logging so you
-    | can control how and where failed jobs are stored. Laravel ships with
-    | support for storing failed jobs in a simple file or in a database.
+    | Opsi ini mengatur pencatatan job antrean yang gagal, sehingga Anda bisa
+    | menentukan cara dan tempat penyimpanannya. Laravel mendukung penyimpanan
+    | job gagal di file sederhana atau di database.
     |
-    | Supported drivers: "database-uuids", "dynamodb", "file", "null"
+    | Driver yang didukung: "database-uuids", "dynamodb", "file", "null"
     |
     */
 

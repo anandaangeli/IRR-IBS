@@ -18,11 +18,10 @@ const has = (a) => props.actions.includes(a);
 // Dialog konfirmasi yang sedang terbuka, dan riwayat approval (buka/tutup)
 const modal = ref(null); // 'reject' | 'approve' | 'submit' | 'delete'
 const historyOpen = ref(false);
-// Peninjau (bukan pengisi/BR) harus menekan "Tinjau" dulu sebelum P&L dan berkas tampil.
+// Pemeriksa (bukan pengisi/BR dan bukan approver) harus menekan "Tinjau" dulu sebelum P&L dan berkas tampil.
 const reviewed = ref(false);
-const isApprover = has('approve'); // approver: tiap hasil kerja (BR, Corporate Finance, Budget) dibuka satu per satu
+const isApprover = has('approve'); // approver: semua langsung tampil, berkas dikelompokkan per peran
 const gated = computed(() => !reviewed.value && props.actions.length > 0 && !has('upload') && !isApprover);
-const opened = ref({ br: false, cf: false, budget: false });
 const pnlDate = computed(() => new Date(props.doc.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }));
 const reason = ref('');
 // Helper tampilan: tanggal-jam, ukuran berkas, nama tahap, dan angka/teks kosong jadi "-"
@@ -104,13 +103,14 @@ const saveSite = () => siteForm.put(`/documents/${props.doc.id}/site`, { preserv
 const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
 // Hanya versi berkas yang berlaku; versi lama ada di older()
 const currentFiles = computed(() => props.doc.attachments.filter((a) => a.is_current));
-// Approver: satu kotak per checker (hasil kerja orang itu). Berkas dikelompokkan menurut peran pengunggahnya.
-const ownerOf = (a) => (a.file_type === 'INITIALED_PARAF' ? 'budget' : { CHECKER1: 'cf', CHECKER2: 'budget' }[a.uploader?.role] || 'br');
+// Approver: berkas dikelompokkan menurut peran pengunggah versi pertama, jadi berkas yang diganti
+// tetap di kelompok asalnya; kelompok kosong tidak ditampilkan
+const firstVersion = (a) => [...older(a), a].sort((x, y) => x.version - y.version)[0];
+const ownerOf = (a) => (a.file_type === 'INITIALED_PARAF' ? 'budget' : { CHECKER1: 'cf', CHECKER2: 'budget' }[firstVersion(a).uploader?.role] || 'br');
 const boxes = computed(() => [['br', 'Building Relation'], ['cf', 'Corporate Finance'], ['budget', 'Budget']]
-  .map(([k, role]) => ({ k, role, files: currentFiles.value.filter((a) => ownerOf(a) === k), pnl: k === 'cf' }))
-  .filter((b) => b.pnl || b.files.length)); // kotak tanpa isi tidak ditampilkan
-const allOpened = computed(() => boxes.value.every((b) => opened.value[b.k]));
-const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.filter((b) => opened.value[b.k] && b.files.length).map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
+  .map(([k, role]) => ({ k, role, files: currentFiles.value.filter((a) => ownerOf(a) === k) }))
+  .filter((b) => b.files.length));
+const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
   : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value }]));
 // Berkas tambahan: telusuri rantai penggantinya; jenis lain: semua versi lama berjenis sama
 const older = (a) => {
@@ -153,7 +153,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <!-- Hapus draft: hanya muncul untuk pembuat selagi status Draft -->
         <button v-if="has('delete')" class="btn-ghost mr-3 !text-brand-dark" @click="modal = 'delete'"><Trash2 class="h-4 w-4" />Hapus draft</button>
         <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
-        <button v-if="has('approve') && allOpened" class="btn-primary" @click="modal = 'approve'">Setujui</button>
+        <button v-if="has('approve')" class="btn-primary" @click="modal = 'approve'">Setujui</button>
         <button v-if="has('submit')" class="btn-brand" @click="modal = 'submit'">{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
       </template>
     </div>
@@ -195,22 +195,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         </div>
       </section>
 
-      <!-- Approver: buka hasil kerja satu per satu -->
-      <section v-if="isApprover" class="card p-6">
-        <h2 class="card-title">Hasil pekerjaan yang perlu Anda tinjau</h2>
-        <p class="mb-3 text-sm text-mute">Klik Tinjau untuk menampilkan. Tombol Setujui muncul setelah semua kotak ditinjau.</p>
-        <div class="grid gap-3 sm:grid-cols-3">
-          <div v-for="b in boxes" :key="b.k" class="rounded border border-line p-4">
-            <div class="font-medium">{{ b.role }}</div>
-            <div class="mb-3 text-sm text-mute">{{ b.pnl ? 'Lembar P&L' + (b.files.length ? ' dan ' : '') : '' }}{{ b.files.length ? b.files.length + ' berkas' : '' }}</div>
-            <span v-if="opened[b.k]" class="flex items-center gap-1.5 text-sm text-emerald-700"><Check class="h-4 w-4" />Sudah ditinjau</span>
-            <button v-else class="btn-primary" @click="opened[b.k] = true">Tinjau</button>
-          </div>
-        </div>
-      </section>
-
       <!-- Lembar P&L -->
-      <section v-if="!gated && (!isApprover || opened.cf)" class="card p-6">
+      <section v-if="!gated" class="card p-6">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-semibold">Lembar P&amp;L <span class="text-sm font-normal text-mute">Tanggal {{ pnlDate }}</span></h2>
           <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
