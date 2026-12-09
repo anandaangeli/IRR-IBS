@@ -54,6 +54,11 @@ class AdminController extends Controller
             ],
             'users' => [
                 'model' => User::class, 'title' => 'Pengguna', 'search' => ['nik', 'name', 'email'], 'order' => 'nik', 'deletable' => false,
+                // Dropdown penyaring: [kolom, label pilihan kosong, [[nilai, teks]]]
+                'selects' => [
+                    ['department', 'Semua departemen', array_map(fn ($v) => [$v, $v], self::DEPARTMENTS)],
+                    ['is_active', 'Semua status', [['1', 'Aktif'], ['0', 'Nonaktif']]],
+                ],
                 'hint' => 'Pengguna tidak dihapus; nonaktifkan agar riwayatnya tetap utuh. Kosongkan password saat mengedit bila tidak diubah.',
                 'fields' => [$f('nik', 'NIK', 'text', ['list' => 1]), $f('name', 'Nama', 'text', ['list' => 1]), $f('email', 'Email', 'email', ['list' => 1]),
                     $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
@@ -70,8 +75,15 @@ class AdminController extends Controller
     {
         $d = $this->def($resource);
         $columns = in_array($r->by, $d['search'], true) ? [$r->by] : $d['search']; // hanya kolom yang terdaftar
+        $selects = collect($d['selects'] ?? []);
         $rows = $d['model']::query()
             ->when($r->q, fn ($q, $v) => $q->where(fn ($w) => collect($columns)->each(fn ($c) => $w->orWhere($c, 'like', "%{$v}%"))))
+            // filled(): nilai "0" (nonaktif) tetap dipakai, pilihan kosong diabaikan
+            ->tap(fn ($q) => $selects->each(function ($s) use ($q, $r) {
+                if ($r->filled($s[0])) {
+                    $q->where($s[0], $r->input($s[0]));
+                }
+            }))
             ->orderBy($d['order'])->orderBy('id')->paginate(20)->withQueryString();
         $dates = collect($d['fields'])->where('type', 'date')->pluck('name');
         $rows->getCollection()->transform(function ($m) use ($dates) {
@@ -84,8 +96,10 @@ class AdminController extends Controller
         });
 
         return Inertia::render('Admin/Resource', [
-            'resource' => $resource, 'filters' => $r->only('q', 'by'), 'rows' => $rows,
-            'searchBy' => collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
+            'resource' => $resource, 'filters' => $r->only('q', 'by', ...$selects->pluck(0)), 'rows' => $rows,
+            'selects' => $selects->all(),
+            // Halaman yang punya dropdown penyaring tidak perlu pilihan "cari berdasarkan kolom"
+            'searchBy' => $selects->isNotEmpty() ? null : collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
             'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
             'config' => ['title' => $d['title'], 'hint' => $d['hint'] ?? null, 'fields' => $d['fields'], 'deletable' => $d['deletable'] ?? true],
         ]);

@@ -8,7 +8,9 @@ import SearchBar from '../../Components/SearchBar.vue';
 
 defineOptions({ layout: AppLayout });
 // Satu halaman untuk semua master data (site, produk, approval matrix, pengguna); kolomnya datang dari server
-const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array, searchBy: Array });
+const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array, searchBy: Array, selects: Array });
+// Ada pencarian/penyaring aktif? Dipakai untuk pesan tabel kosong
+const filtered = computed(() => Object.values(props.filters).some(Boolean));
 
 const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState: true, replace: true });
 
@@ -69,7 +71,7 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
     <button v-if="!matrix" class="btn-brand shrink-0" @click="open(null)">Tambah</button>
   </div>
   <!-- key: tiap master data punya kotak cari sendiri; approval matrix hanya dicari per produk -->
-  <SearchBar :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="matrix ? null : searchBy" @search="search" />
+  <SearchBar :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="matrix ? null : searchBy" :selects="selects" :values="filters" @search="search" />
   <div v-if="$page.props.errors.delete" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ $page.props.errors.delete }}</div>
 
   <ApprovalFlow v-if="matrix" :matrix="matrix" @edit="open" @add="addFor" @remove="remove" />
@@ -87,7 +89,7 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
             </template>
           </td>
         </tr>
-        <tr v-if="!rows.data.length"><td :colspan="listFields.length + 1" class="px-4 py-10 text-center text-mute">Belum ada data. Klik Tambah untuk memulai.</td></tr>
+        <tr v-if="!rows.data.length"><td :colspan="listFields.length + 1" class="px-4 py-10 text-center text-mute">{{ filtered ? 'Tidak ada data yang cocok.' : 'Belum ada data. Klik Tambah untuk memulai.' }}</td></tr>
       </tbody>
     </table>
   </div>
