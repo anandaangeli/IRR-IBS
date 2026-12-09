@@ -19,7 +19,11 @@ class AuthController extends Controller
     // Login memakai NIK atau email; akun nonaktif ditolak
     public function login(Request $request)
     {
-        $data = $request->validate(['login' => 'required|string', 'password' => 'required|string']);
+        // Pesan kolom kosong dibuat berbahasa Indonesia
+        $data = $request->validate(
+            ['login' => 'required|string', 'password' => 'required|string'],
+            ['login.required' => 'NIK atau email wajib diisi.', 'password.required' => 'Password wajib diisi.'],
+        );
         $user = User::where('email', $data['login'])->orWhere('nik', $data['login'])->first();
 
         if (! $user || ! $user->is_active || ! Hash::check($data['password'], $user->password)) {

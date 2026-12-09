@@ -21,6 +21,7 @@ const form = useForm({ login: '', password: '', remember: false });
       <div>
         <label class="label" for="pw">Password</label>
         <input id="pw" v-model="form.password" type="password" autocomplete="current-password" class="field" />
+        <p v-if="form.errors.password" class="mt-1 text-sm text-brand-dark">{{ form.errors.password }}</p>
       </div>
       <label class="flex items-center gap-2 text-sm"><input v-model="form.remember" type="checkbox" class="accent-brand" /> Ingat saya</label>
       <button :disabled="form.processing" class="btn-brand w-full">Masuk</button>

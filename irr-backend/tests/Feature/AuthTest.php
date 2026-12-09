@@ -21,6 +21,18 @@ class AuthTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertInertia(fn ($p) => $p->component('Dashboard')->has('kpi.mine')->where('auth.user.nik', '111004'));
     }
 
+    public function test_empty_or_wrong_credentials_show_message_and_stay_logged_out(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        // Kolom kosong: tiap kolom punya pesan sendiri
+        $this->post('/login', ['login' => '', 'password' => ''])->assertSessionHasErrors([
+            'login' => 'NIK atau email wajib diisi.',
+            'password' => 'Password wajib diisi.',
+        ]);
+        $this->post('/login', ['login' => '111001', 'password' => 'wrong'])->assertSessionHasErrors(['login' => 'NIK/email atau password salah.']);
+        $this->assertGuest();
+    }
+
     public function test_deep_link_requires_login_then_returns_to_document(): void
     {
         $this->seed(DatabaseSeeder::class);
