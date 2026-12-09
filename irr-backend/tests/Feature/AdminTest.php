@@ -58,6 +58,19 @@ class AdminTest extends TestCase
         $this->post('/admin/approvals', $row + ['permit_ids' => ['XXX']])->assertSessionHasErrors('permit_ids.0');
     }
 
+    // Filter halaman pengguna: departemen dan status bisa digabung dengan pencarian
+    public function test_user_list_filters(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        User::where('nik', '111001')->update(['is_active' => false]);
+
+        $expected = User::where('department', 'IT')->count();
+        $this->get('/admin/users?department=IT')->assertInertia(fn ($p) => $p->has('rows.data', $expected)->where('filters.department', 'IT')->has('selects', 2));
+        $this->get('/admin/users?is_active=0')->assertInertia(fn ($p) => $p->has('rows.data', 1)->where('rows.data.0.nik', '111001'));
+        $this->get('/admin/users?is_active=0&q=111000')->assertInertia(fn ($p) => $p->has('rows.data', 0));
+    }
+
     public function test_approval_matrix_delegation_and_user_password(): void
     {
         $this->seed(DatabaseSeeder::class);
