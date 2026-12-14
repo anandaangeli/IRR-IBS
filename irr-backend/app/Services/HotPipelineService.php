@@ -15,6 +15,12 @@ class HotPipelineService
     // Cari site berdasarkan Site ID atau nama, hasilnya sudah sesuai kolom master_sites
     public function search(string $q, int $limit = 10): array
     {
+        return $this->page($q, 1, $limit)['data'];
+    }
+
+    // Sama seperti search, tapi per halaman beserta jumlah totalnya
+    public function page(string $q, int $page = 1, int $limit = 10): array
+    {
         $cfg = config('services.hot_pipeline');
         if (! $cfg['token']) {
             throw new RuntimeException('Token API hot pipeline belum diisi (HOT_PIPELINE_TOKEN).');
@@ -22,7 +28,7 @@ class HotPipelineService
 
         try {
             $res = Http::withToken($cfg['token'])->acceptJson()->timeout(10)
-                ->get(rtrim($cfg['base_url'], '/').'/hot-pipeline', ['search' => $q, 'per_page' => $limit]);
+                ->get(rtrim($cfg['base_url'], '/').'/hot-pipeline', ['search' => $q, 'per_page' => $limit, 'page' => $page]);
         } catch (\Throwable $e) {
             Log::error('Hot pipeline gagal tersambung: '.$e->getMessage());
             throw new RuntimeException('Tidak bisa menghubungi API hot pipeline.');
@@ -33,7 +39,16 @@ class HotPipelineService
             throw new RuntimeException('API hot pipeline menolak permintaan (HTTP '.$res->status().').');
         }
 
-        return collect($res->json('data.data', []))->map(fn ($s) => $this->map($s))->values()->all();
+        $data = collect($res->json('data.data', []))->map(fn ($s) => $this->map($s))->values()->all();
+
+        return [
+            'data' => $data,
+            'total' => (int) $res->json('data.total', count($data)),
+            'from' => (int) $res->json('data.from', 1),
+            'to' => (int) $res->json('data.to', count($data)),
+            'page' => (int) $res->json('data.current_page', 1),
+            'last_page' => (int) $res->json('data.last_page', 1),
+        ];
     }
 
     // Ambil satu site dengan Site ID yang sama persis, null jika tidak ada

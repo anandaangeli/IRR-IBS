@@ -3,11 +3,10 @@ import { ref, watch } from 'vue';
 import { Search } from 'lucide-vue-next';
 
 // Baris filter bersama (Dokumen IRR, Antrean saya, Laporan): produk, jenis, status, tahun, kata kunci
-// deleted: opsi dokumen terhapus; withType: dropdown jenis IRR; years: dropdown tahun (tampil bila diisi)
+// withType: dropdown jenis IRR; years: dropdown tahun (tampil bila diisi)
 const props = defineProps({
   filters: { type: Object, default: () => ({}) },
   permits: { type: Array, default: () => ['CMP', 'IBC', 'OPN'] },
-  deleted: Boolean,
   withType: Boolean,
   years: Array,
 });
@@ -41,7 +40,6 @@ watch(text, (v) => { if (!v.trim()) search(); });
     <select v-model="status" aria-label="Status" class="field !w-44">
       <option value="">Semua status</option>
       <option v-for="(label, s) in statuses" :key="s" :value="s">{{ label }}</option>
-      <option v-if="deleted" value="DELETED">Terhapus</option>
     </select>
     <select v-if="years" v-model="year" aria-label="Tahun" class="field !w-44">
       <option value="">Semua tahun</option>

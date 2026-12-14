@@ -1,38 +1,81 @@
 <script setup>
-import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { ChevronRight, Plus } from 'lucide-vue-next';
 import AppLayout from '../Layouts/AppLayout.vue';
 import StatusBadge from '../Components/StatusBadge.vue';
+import NavIcon from '../Components/NavIcon.vue';
 
-// Pakai kerangka halaman (menu samping) yang sama
 defineOptions({ layout: AppLayout });
 defineProps({ kpi: Object, queue: Array });
 
-// Kartu ringkasan: [kunci di data kpi, label]
+const user = computed(() => usePage().props.auth.user);
+const isBr = computed(() => user.value.role === 'INITIATOR');
+// Sapaan sesuai jam
+const greet = (h = new Date().getHours()) => (h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam');
+
+// Kartu ringkasan: [kunci kpi, label, keterangan, ikon, warna kotak ikon]
 const stats = [
-  ['mine', 'Menunggu tindakan saya'],
-  ['progress', 'Diproses pihak lain'],
-  ['approved', 'Disetujui'],
+  ['mine', 'Menunggu tindakan saya', 'Perlu kamu proses sekarang', 'menunggu', 'bg-brand'],
+  ['progress', 'Diproses pihak lain', 'Di verifikator atau approver', 'diproses', 'bg-blue-600'],
+  ['approved', 'Disetujui', 'Sudah selesai approval', 'disetujui', 'bg-emerald-500'],
 ];
+const product = (no) => no.split('/')[1]; // kode produk dari nomor dokumen
+const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 </script>
 
 <template>
-  <h1 class="mb-5 text-2xl font-semibold">Dashboard</h1>
-  <dl class="card mb-8 grid grid-cols-1 divide-y divide-line sm:divide-y-0 sm:grid-cols-3 sm:divide-x">
-    <div v-for="[k, label] in stats" :key="k" class="p-4">
-      <dd class="text-3xl font-semibold tabular-nums">{{ kpi[k] }}</dd>
-      <dt class="mt-1 text-sm text-mute">{{ label }}</dt>
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">{{ greet() }}</p>
+      <h1 class="mt-0.5 text-2xl font-bold">{{ user.name.split(' ')[0] }}, ini ringkasan IRR kamu</h1>
+      <p class="text-sm text-mute">Dokumen yang perlu kamu tindak lanjuti hari ini.</p>
     </div>
-  </dl>
+    <Link v-if="isBr" href="/documents/create" class="btn-brand rounded-lg"><Plus class="h-4 w-4" />Buat IRR</Link>
+  </div>
 
-  <section>
-    <div class="mb-3 flex items-baseline justify-between"><h2 class="text-base font-semibold">Menunggu tindakan Anda</h2><Link href="/inbox" class="text-sm text-mute hover:text-brand">Lihat semua</Link></div>
-    <div class="card divide-y divide-line">
-      <Link v-for="d in queue" :key="d.id" :href="`/documents/${d.id}`" class="flex items-center gap-4 px-4 py-3 hover:bg-paper">
-        <span class="w-52 font-mono text-sm font-medium">{{ d.document_no }}<span v-if="d.revised" class="ml-1 text-mute">(rev)</span></span>
-        <span class="flex-1 text-sm">{{ d.site_name }} <span class="text-mute">({{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }})</span></span>
-        <StatusBadge :status="d.status" />
-      </Link>
-      <p v-if="!queue.length" class="px-4 py-8 text-center text-sm text-mute">Tidak ada dokumen yang menunggu Anda.</p>
+  <div class="mb-5 grid gap-3 sm:grid-cols-3">
+    <div v-for="[k, label, note, icon, color] in stats" :key="k" class="rounded-md border border-line bg-white p-4">
+      <div class="flex items-center gap-2.5">
+        <span class="flex h-8 w-8 items-center justify-center rounded-lg text-white" :class="color"><NavIcon :name="icon" class="h-[18px] w-[18px]" /></span>
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-mute">{{ label }}</span>
+      </div>
+      <p class="mt-3 font-mono text-[26px] font-medium leading-8">{{ String(kpi[k]).padStart(2, '0') }}</p>
+      <p class="mt-1 text-xs text-mute">{{ note }}</p>
+    </div>
+  </div>
+
+  <section class="overflow-hidden rounded-md border border-line bg-white">
+    <div class="flex items-center justify-between px-4 py-3">
+      <div><h2 class="font-semibold">Menunggu tindakan kamu</h2><p class="text-xs text-mute">{{ kpi.mine }} dokumen</p></div>
+      <Link href="/inbox" class="flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">Lihat semua<ChevronRight class="h-3.5 w-3.5" /></Link>
+    </div>
+
+    <div v-if="queue.length" class="overflow-x-auto">
+      <table class="w-full min-w-[720px] text-left text-[13px]">
+        <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
+          <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Dokumen</th><th class="w-28">Produk</th><th class="w-28">Jenis</th><th class="w-36">Tanggal</th><th class="w-40">Status</th><th class="w-10"></th></tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          <tr v-for="d in queue" :key="d.id" class="cursor-pointer [&>td]:px-4 [&>td]:py-2.5 hover:bg-paper" @click="router.visit(`/documents/${d.id}`)">
+            <td>
+              <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
+              <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site_name }}</p>
+            </td>
+            <td class="font-medium">{{ product(d.document_no) }}</td>
+            <td>{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
+            <td class="whitespace-nowrap text-mute">{{ date(d.updated_at) }}</td>
+            <td><StatusBadge :status="d.status" /></td>
+            <td class="text-mute"><ChevronRight class="h-4 w-4" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <!-- antrean kosong -->
+    <div v-else class="border-t border-line px-4 py-10 text-center">
+      <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-paper text-mute"><NavIcon name="disetujui" class="h-6 w-6" /></span>
+      <p class="mt-3 font-semibold">Tidak ada dokumen yang menunggu kamu</p>
+      <p class="text-sm text-mute">Dokumen baru atau yang perlu direvisi akan muncul di sini.</p>
     </div>
   </section>
 </template>

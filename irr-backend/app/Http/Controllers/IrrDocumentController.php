@@ -57,22 +57,20 @@ class IrrDocumentController extends Controller
         return $irrType === 'RENEWAL' ? self::REQUIRED : array_intersect_key(self::REQUIRED, array_flip(self::REQUIRED_NEW));
     }
 
-    // Daftar dokumen yang melibatkan user (draft terhapus: semua), bisa dicari dan difilter, 10 per halaman
+    // Daftar dokumen yang melibatkan user, bisa dicari dan difilter, 10 per halaman
     public function index(Request $r)
     {
-        $deleted = $r->status === 'DELETED'; // draft terhapus bisa dilihat semua user, hanya daftar
         $docs = IrrDocument::query()->with('site:site_id,site_name')
             ->withExists(['histories as revised' => fn ($h) => $h->where('action', 'RESUBMIT')])
-            ->when($deleted, fn ($q) => $q->onlyTrashed()->with('creator:id,name')->latest('deleted_at'), fn ($q) => $q->involving($r->user()))
+            ->involving($r->user())
             ->search($r->q, $r->by)
-            ->when($r->status && ! $deleted, fn ($q) => $q->where('status', $r->status))
+            ->when($r->status, fn ($q, $v) => $q->where('status', $v))
             ->when($r->permit_id, fn ($q, $v) => $q->where('permit_id', $v))
             ->when($r->year, fn ($q, $v) => $q->where('year', $v))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
             ->latest('id')->paginate(10)->withQueryString();
 
-        // Pilihan tahun dari dokumen yang bisa tampil: yang melibatkan user dan yang terhapus
-        $years = IrrDocument::withTrashed()->where(fn ($w) => $w->where(fn ($x) => $x->involving($r->user()))->orWhereNotNull('deleted_at'))->distinct()->orderByDesc('year')->pluck('year');
+        $years = IrrDocument::involving($r->user())->distinct()->orderByDesc('year')->pluck('year');
 
         return Inertia::render('Documents/Index', ['docs' => $docs, 'years' => $years, 'filters' => $r->only('permit_id', 'status', 'year', 'q')]);
     }
@@ -98,8 +96,9 @@ class IrrDocumentController extends Controller
             'site_id' => 'required|string|max:50',
             'irr_type' => 'required|in:NEW,RENEWAL',
         ];
+        // Draft boleh tanpa berkas; berkas wajib baru diminta kalau langsung dikirim
         foreach (self::REQUIRED as $type => $_) {
-            $rules["files.$type"] = (isset($this->requiredFor($r->irr_type)[$type]) ? 'required|' : 'nullable|').self::FILE_RULE;
+            $rules["files.$type"] = ($r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]) ? 'required|' : 'nullable|').self::FILE_RULE;
         }
         $rules['extra'] = 'nullable|array|max:10';
         $rules['extra.*'] = self::FILE_RULE;
@@ -133,7 +132,19 @@ class IrrDocumentController extends Controller
             return $doc;
         });
 
-        return redirect("/documents/{$doc->id}")->with('success', "Dokumen {$doc->document_no} dibuat.");
+        $page = redirect("/documents/{$doc->id}");
+        // "Simpan & kirim": langsung ke Verifikasi 1; kalau gagal, dokumen tetap tersimpan sebagai draft
+        if ($r->boolean('send')) {
+            try {
+                $this->wf->submit($doc, $r->user());
+            } catch (\DomainException $e) {
+                return $page->withErrors(['action' => $e->getMessage()]);
+            }
+
+            return $page->with('success', "Dokumen {$doc->document_no} dibuat dan dikirim.");
+        }
+
+        return $page->with('success', "Dokumen {$doc->document_no} disimpan sebagai draft.");
     }
 
     // Halaman detail dokumen; hanya untuk user yang terlibat
@@ -356,7 +367,7 @@ class IrrDocumentController extends Controller
     public function sites(Request $r, HotPipelineService $hot)
     {
         try {
-            return $hot->search((string) $r->q);
+            return $hot->page((string) $r->q, max(1, $r->integer('page')));
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 502);
         }

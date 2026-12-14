@@ -23,6 +23,23 @@ class DocumentFlowTest extends TestCase
 
     private function as(string $nik) { return $this->actingAs(User::where('nik', $nik)->first()); }
 
+    public function test_simpan_dan_kirim_langsung_ke_verifikasi_satu(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
+        $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f()]];
+
+        $this->as('111001')->post('/documents', $data)->assertSessionHas('success');
+        $this->assertSame('DRAFT', IrrDocument::latest('id')->first()->status);
+        $this->post('/documents', ['send' => 1] + $data)->assertSessionHas('success');
+        $this->assertSame('VERIF_1', IrrDocument::latest('id')->first()->status);
+        // Draft boleh tanpa berkas, tapi tidak bisa dikirim sebelum lengkap
+        $this->post('/documents', ['files' => []] + $data)->assertSessionHasNoErrors();
+        $doc = IrrDocument::latest('id')->first();
+        $this->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action');
+    }
+
     public function test_br_creates_uploads_submits_and_checker_rejects_back(): void
     {
         Storage::fake('local');
@@ -31,8 +48,8 @@ class DocumentFlowTest extends TestCase
         $base = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'month' => 7, 'year' => 2026];
 
         $this->as('111003')->post('/documents', $base + ['files' => $files()])->assertForbidden(); // bukan BR
-        $this->as('111001')->post('/documents', ['irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.PNL_HISTORY']);
-        $this->post('/documents', $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.LAYOUT_BUILDING'])
+        $this->as('111001')->post('/documents', ['send' => 1, 'irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.PNL_HISTORY']);
+        $this->post('/documents', ['send' => 1] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.LAYOUT_BUILDING'])
             ->assertSessionDoesntHaveErrors(['files.ANTENNA_POLE', 'files.PNL_HISTORY']); // New: hanya dua berkas wajib
         $this->post('/documents', $base + ['files' => $files()])->assertRedirect();
         $doc = IrrDocument::first();

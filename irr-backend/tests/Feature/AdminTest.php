@@ -80,4 +80,17 @@ class AdminTest extends TestCase
         $this->post('/login', ['login' => '111099', 'password' => 'rahasia123'])->assertRedirect('/dashboard'); // password lama tetap
         $this->get('/admin/users')->assertForbidden();
     }
+
+    public function test_pengguna_hanya_bisa_dihapus_kalau_belum_dipakai(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $this->post('/admin/users', ['nik' => '111098', 'name' => 'Baru', 'email' => 'baru@ibs.id', 'department' => 'BR', 'role' => 'INITIATOR', 'is_active' => true, 'password' => 'rahasia123']);
+        $this->delete('/admin/users/'.User::where('nik', '111098')->value('id'))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('users', ['nik' => '111098']);
+        $this->delete('/admin/users/'.User::where('nik', '111000')->value('id'))->assertSessionHasErrors('delete'); // akun sendiri
+        $approver = User::whereIn('nik', \App\Models\ApprovalConfig::pluck('nik'))->first();
+        $this->delete("/admin/users/{$approver->id}")->assertSessionHasErrors('delete'); // ada di approval matrix
+        $this->assertDatabaseHas('users', ['id' => $approver->id]);
+    }
 }
