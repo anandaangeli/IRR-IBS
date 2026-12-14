@@ -1,8 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
-import AdminNav from '../../Components/AdminNav.vue';
 import ApprovalFlow from '../../Components/ApprovalFlow.vue';
 import SearchBar from '../../Components/SearchBar.vue';
 
@@ -11,6 +10,10 @@ defineOptions({ layout: AppLayout });
 const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array, searchBy: Array, selects: Array });
 // Ada pencarian/penyaring aktif? Dipakai untuk pesan tabel kosong
 const filtered = computed(() => Object.values(props.filters).some(Boolean));
+
+// Produk yang dipilih di approval matrix; jika produknya hilang dari daftar, pindah ke produk pertama
+const permitId = ref(props.matrix?.[0]?.permit_id ?? '');
+watch(() => props.matrix, (m) => { if (m && !m.some((p) => p.permit_id === permitId.value)) permitId.value = m[0]?.permit_id ?? ''; });
 
 const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState: true, replace: true });
 
@@ -64,17 +67,23 @@ const cell = (f, row) => (f.type === 'checkbox' ? (row[f.name] ? 'Ya' : 'Tidak')
 
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Admin</h1>
-  <AdminNav />
   <div class="mb-4 flex items-center justify-between gap-3">
-    <div><h2 class="text-base font-semibold">{{ config.title }}</h2><p v-if="config.hint" class="max-w-2xl text-sm text-mute">{{ config.hint }}</p></div>
-    <!-- Approval matrix sudah punya "+ Tambah orang" di bawah tabelnya -->
-    <button v-if="!matrix" class="btn-brand shrink-0" @click="open(null)">Tambah</button>
+    <!-- Keterangan dibuat selebar menu -->
+    <div class="min-w-0 flex-1"><h2 class="text-base font-semibold">{{ config.title }}</h2><p v-if="config.hint" class="text-sm text-mute">{{ config.hint }}</p></div>
+    <!-- Approval matrix: tambah orang ke produk yang sedang dipilih -->
+    <button class="btn-brand shrink-0" :disabled="matrix && !matrix.length" @click="matrix ? addFor(permitId) : open(null)">Tambah</button>
   </div>
-  <!-- key: tiap master data punya kotak cari sendiri; approval matrix hanya dicari per produk -->
-  <SearchBar :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="matrix ? null : searchBy" :selects="selects" :values="filters" @search="search" />
+  <!-- Approval matrix cukup pilih produk, tanpa pencarian -->
+  <div v-if="matrix" class="mb-4">
+    <select v-model="permitId" aria-label="Produk" class="field !w-auto">
+      <option v-for="p in matrix" :key="p.permit_id" :value="p.permit_id">{{ p.permit_desc }} ({{ p.permit_id }})</option>
+    </select>
+  </div>
+  <!-- key: tiap master data punya kotak cari sendiri -->
+  <SearchBar v-else :key="resource" class="mb-4" :q="filters.q" :by="filters.by" :options="searchBy" :selects="selects" :values="filters" @search="search" />
   <div v-if="$page.props.errors.delete" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ $page.props.errors.delete }}</div>
 
-  <ApprovalFlow v-if="matrix" :matrix="matrix" @edit="open" @add="addFor" @remove="remove" />
+  <ApprovalFlow v-if="matrix" :matrix="matrix" :permit-id="permitId" @edit="open" @remove="remove" />
   <div v-else class="card overflow-x-auto">
     <table class="w-full text-left text-sm">
       <thead class="border-b border-line text-mute"><tr><th v-for="f in listFields" :key="f.name" class="px-4 py-3">{{ f.label }}</th><th class="px-4 py-3"></th></tr></thead>

@@ -175,7 +175,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       <!-- Informasi site (BR) -->
       <section v-if="has('upload')" class="card p-6">
         <h2 class="card-title">Informasi site</h2>
-        <p class="mb-3 text-sm text-mute">Terisi dari master site. Ubah bila data di lapangan berbeda.</p>
+        <p class="mb-3 text-sm text-mute">Terisi dari hot pipeline. Ubah bila data di lapangan berbeda.</p>
         <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="saveSite">
           <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' ? 'sm:col-span-2' : ''">
             <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>

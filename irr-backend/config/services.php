@@ -36,6 +36,12 @@ return [
         'redirect_to' => env('EMAIL_API_REDIRECT_TO'), // isi untuk uji coba; kosong = kirim ke penerima asli
     ],
 
+    // API hot pipeline: sumber data site IRR New dan Renewal
+    'hot_pipeline' => [
+        'base_url' => env('HOT_PIPELINE_BASE_URL', 'https://intranet.ibsmulti.com/api/v1'),
+        'token' => env('HOT_PIPELINE_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

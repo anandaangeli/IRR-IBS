@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ApprovalConfig;
 use App\Models\IrrDocument;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -33,9 +34,9 @@ class NotificationService
         }
 
         $cc = array_values(array_diff($this->emails($doc, 'CC'), $to));
-        $html = $this->body($doc, $what);
 
         foreach ($to as $email) {
+            $html = $this->body($doc, $what, User::where('email', $email)->value('nik')); // tautan khusus penerima
             if ($this->post($email, $cc, $subject, $html)) {
                 AuditLogService::record(
                     'EMAIL_NOTIFICATION',
@@ -49,14 +50,14 @@ class NotificationService
     }
 
     // Render isi email dari template Blade
-    private function body(IrrDocument $doc, string $what): string
+    private function body(IrrDocument $doc, string $what, ?string $nik = null): string
     {
         return view('emails.notification', [
             'doc' => $doc,
             'what' => $what,
             'site' => $doc->siteData()['site_name'] ?? $doc->site_id,
             'by' => request()->user()?->name ?? 'Sistem',
-            'url' => url("/documents/{$doc->id}"),
+            'url' => url("/documents/{$doc->id}").($nik ? '?u='.$nik : ''),
         ])->render();
     }
 

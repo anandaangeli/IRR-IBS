@@ -173,8 +173,10 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->as('111002')->post("/documents/{$doc->id}/reject", ['reason' => 'Revenue belum lengkap']);
 
         $mails = Http::recorded()->map(fn ($p) => $p[0]->data());
-        $this->assertCount(2, $mails);
-        [$toCf, $toBr] = [$mails[0], $mails[1]];
+        $this->assertCount(4, $mails); // tiap langkah: penerima berikutnya + konfirmasi ke pelaku
+        [$toCf, $confirmBr, $toBr, $confirmCf] = [$mails[0], $mails[1], $mails[2], $mails[3]];
+        $this->assertSame(['br@ibs.id'], $confirmBr['email_to']);
+        $this->assertSame(['cf@ibs.id'], $confirmCf['email_to']);
         $this->assertSame(['cf@ibs.id'], $toCf['email_to']);
         $this->assertSame(['cc@ibs.id'], $toCf['email_cc']);
         $this->assertSame('IRR', $toCf['app_name']);

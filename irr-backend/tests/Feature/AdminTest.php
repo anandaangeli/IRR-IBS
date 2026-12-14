@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ApprovalConfig;
 use App\Models\IrrDocument;
-use App\Models\MasterSite;
+use App\Models\MasterPermit;
 use App\Models\Setting;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -20,21 +20,15 @@ class AdminTest extends TestCase
     public function test_only_admin_and_crud_with_guards(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $this->as('111001')->get('/admin/sites')->assertForbidden();
+        $this->as('111001')->get('/admin/permits')->assertForbidden();
         $this->as('111001')->put('/admin/settings', ['workflow_type' => 2])->assertForbidden();
 
-        $this->as('111000')->get('/admin/sites')->assertOk()->assertInertia(fn ($p) => $p->component('Admin/Resource')->has('rows.data', 2));
-        $this->post('/admin/sites', ['site_id' => 'BDG001', 'site_name' => 'Menara Bandung'])->assertSessionHasNoErrors();
-        $this->post('/admin/sites', ['site_id' => 'BDG001', 'site_name' => 'dobel'])->assertSessionHasErrors('site_id');
-        $id = MasterSite::where('site_id', 'BDG001')->value('id');
-        $this->put("/admin/sites/{$id}", ['site_id' => 'BDG001', 'site_name' => 'Menara Bandung 2', 'total_floor' => 12])->assertSessionHasNoErrors();
-        $this->assertSame(12, MasterSite::find($id)->total_floor);
-        $this->delete("/admin/sites/{$id}")->assertSessionHasNoErrors();
-        $this->assertNull(MasterSite::find($id));
+        $this->as('111000')->get('/admin/permits')->assertOk()->assertInertia(fn ($p) => $p->component('Admin/Resource'));
+        $this->get('/admin/sites')->assertNotFound(); // menu site sudah dihapus
 
-        // site yang sudah dipakai dokumen tidak bisa dihapus
-        $doc = IrrDocument::create(['document_no' => 'IRR/IBC/07/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 7, 'year' => 2026, 'sequence_no' => 1, 'created_by' => 1]);
-        $this->delete('/admin/sites/'.MasterSite::where('site_id', 'JKT001')->value('id'))->assertSessionHasErrors('delete');
+        // produk yang sudah dipakai dokumen tidak bisa dihapus
+        IrrDocument::create(['document_no' => 'IRR/IBC/07/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 7, 'year' => 2026, 'sequence_no' => 1, 'created_by' => 1]);
+        $this->delete('/admin/permits/'.MasterPermit::where('permit_id', 'IBC')->value('id'))->assertSessionHasErrors('delete');
 
         // mode alur global dan audit master data
         $this->put('/admin/settings', ['workflow_type' => 2]);

@@ -2,7 +2,8 @@
 import { useForm } from '@inertiajs/vue3';
 
 // Form login; dikirim ke /login, error validasi muncul di form.errors
-const form = useForm({ login: '', password: '', remember: false });
+const props = defineProps({ login: String });
+const form = useForm({ login: props.login || '', password: '', remember: false });
 </script>
 
 <template>

@@ -1,13 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 
-// Tabel approval matrix per produk; tombol Ubah/Tambah/Hapus diteruskan ke halaman induk lewat event
-const props = defineProps({ matrix: Array });
-const emit = defineEmits(['edit', 'add', 'remove']);
+// Tabel approval matrix per produk; tombol Ubah/Hapus diteruskan ke halaman induk lewat event
+const props = defineProps({ matrix: Array, permitId: [String, Number] }); // permitId: produk yang dipilih di halaman induk
+const emit = defineEmits(['edit', 'remove']);
 
-// Produk yang sedang dipilih di dropdown, dan datanya
-const permitId = ref(props.matrix[0]?.permit_id ?? '');
-const current = computed(() => props.matrix.find((p) => p.permit_id === permitId.value));
+// Data produk yang sedang dipilih
+const current = computed(() => props.matrix.find((p) => p.permit_id === props.permitId));
 // Ratakan langkah jadi baris tabel, nomor dan langkah ditulis di tiap baris; langkah tanpa orang tetap tampil sebagai "Belum ada orang"
 const rows = computed(() => (current.value?.steps ?? []).flatMap((s, n) => (s.items.length ? s.items.map((i) => ({ ...i, step: s.label, no: n + 1 })) : [{ id: `kosong-${n}`, step: s.label, no: n + 1, empty: true }])));
 // Label untuk konfigurasi yang belum/tidak lagi berlaku
@@ -17,12 +16,6 @@ const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${
 </script>
 
 <template>
-  <div class="mb-4 flex flex-wrap items-center gap-3">
-    <label class="text-sm" for="produk">Produk</label>
-    <select id="produk" v-model="permitId" class="field !w-auto">
-      <option v-for="p in matrix" :key="p.permit_id" :value="p.permit_id">{{ p.permit_desc }} ({{ p.permit_id }})</option>
-    </select>
-  </div>
   <p class="mb-3 max-w-2xl text-sm text-mute">Dokumen diproses sesuai nomor urut. Jika satu langkah berisi lebih dari satu orang, salah satu cukup.</p>
 
   <div class="card overflow-x-auto">
@@ -47,5 +40,4 @@ const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${
     </table>
   </div>
   <p v-if="!matrix.length" class="py-10 text-center text-mute">Belum ada produk.</p>
-  <button v-else class="btn-ghost mt-3" @click="emit('add', permitId)">+ Tambah orang</button>
 </template>

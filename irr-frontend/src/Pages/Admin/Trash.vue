@@ -2,7 +2,6 @@
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
-import AdminNav from '../../Components/AdminNav.vue';
 
 // Daftar draft yang sudah dihapus; Admin bisa mengembalikannya
 defineOptions({ layout: AppLayout });
@@ -17,7 +16,6 @@ const date = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month:
 
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Admin</h1>
-  <AdminNav />
   <p class="mb-3 text-sm text-mute">Draft yang dihapus pembuatnya. Setelah dikembalikan, dokumen muncul lagi sebagai Draft.</p>
   <div class="card overflow-x-auto">
     <table class="w-full text-left text-sm">
@@ -36,7 +34,7 @@ const date = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month:
       </tbody>
     </table>
   </div>
-  <!-- Tombol pindah halaman, muncul jika data lebih dari 20 -->
+  <!-- Tombol pindah halaman, muncul jika data lebih dari 10 -->
   <div v-if="docs.last_page > 1" class="mt-3 flex gap-2">
     <button class="btn-ghost" :disabled="!docs.prev_page_url" @click="router.get(docs.prev_page_url)">Sebelumnya</button>
     <button class="btn-ghost" :disabled="!docs.next_page_url" @click="router.get(docs.next_page_url)">Berikutnya</button>

@@ -152,8 +152,7 @@ class WorkflowEngine
                     throw new AuthorizationException('Hanya pembuat dokumen yang bisa mengirimnya.');
                 }
                 $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', $note, ['rejected_from_stage' => null]);
-                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');
-            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
                 $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2', $note);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
@@ -252,7 +251,7 @@ class WorkflowEngine
         $lvl = $type2 ? 1 : $rejectedLvl; // Tipe 2: ulang dari level 1; Tipe 1: lanjut di level penolak
         $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', $note, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
         if (! $type2 && $rejectedLvl > 1) { // info saja ke level sebelumnya
-            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)');
+            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)', false);
         }
         $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl), "Approval Level {$lvl}");
     }
@@ -268,10 +267,18 @@ class WorkflowEngine
     }
 
     // Kirim email pemberitahuan ke pihak berikutnya
-    private function notifyNext(IrrDocument $d, array $to, string $what): void
+    private function notifyNext(IrrDocument $d, array $to, string $what, bool $infoActor = true): void
     {
+        $actor = request()->user()?->email;
         // Setelah commit: API email yang lambat tidak boleh menahan kunci baris dan menunda status baru.
-        DB::afterCommit(fn () => $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}."));
+        DB::afterCommit(function () use ($d, $to, $what, $infoActor, $actor) {
+            $subject = "[IRR] {$d->document_no} - {$what}";
+            $this->mail->send($d, $to, $subject, "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
+            // Pelaku langkah ini juga dapat email konfirmasi (kecuali sudah jadi penerima)
+            if ($infoActor && $actor && ! in_array($actor, $to)) {
+                $this->mail->send($d, [$actor], $subject, "Anda telah memproses dokumen {$d->document_no}: {$what}.");
+            }
+        });
     }
 
     // Jalankan perubahan dalam transaksi dan kunci barisnya agar dua user tidak mengubah bersamaan

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\ApprovalConfig;
 use App\Models\IrrDocument;
 use App\Models\MasterPermit;
-use App\Models\MasterSite;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogService;
@@ -28,14 +27,6 @@ class AdminController extends Controller
         $f = fn (string $name, string $label, string $type = 'text', array $extra = []) => ['name' => $name, 'label' => $label, 'type' => $type] + $extra;
 
         return match ($r) {
-            'sites' => [
-                'model' => MasterSite::class, 'title' => 'Master site', 'search' => ['site_id', 'site_name'], 'order' => 'site_id',
-                'fields' => [$f('site_id', 'Site ID', 'text', ['list' => 1]), $f('site_name', 'Nama site', 'text', ['list' => 1]), $f('region', 'Area', 'text', ['list' => 1]),
-                    $f('building_type', 'Tipe gedung', 'text', ['list' => 1]), $f('address', 'Alamat', 'textarea'), $f('total_floor', 'Total lantai', 'number'), $f('building_tower_count', 'Jumlah tower', 'number')],
-                'rules' => ['site_id' => ['required', 'string', 'max:50', Rule::unique('master_sites', 'site_id')->ignore($id)], 'site_name' => 'required|string|max:255', 'region' => 'nullable|string|max:100',
-                    'building_type' => 'nullable|string|max:100', 'address' => 'nullable|string|max:1000', 'total_floor' => 'nullable|integer|min:0', 'building_tower_count' => 'nullable|integer|min:0'],
-                'inUse' => fn ($m) => IrrDocument::withTrashed()->where('site_id', $m->site_id)->exists(),
-            ],
             'permits' => [
                 'model' => MasterPermit::class, 'title' => 'Master produk (permit)', 'search' => ['permit_id', 'permit_desc'], 'order' => 'permit_id',
                 'hint' => 'Kode produk (3 huruf) dipakai pada nomor dokumen. Perubahan hanya berlaku untuk dokumen baru.',
@@ -84,7 +75,7 @@ class AdminController extends Controller
                     $q->where($s[0], $r->input($s[0]));
                 }
             }))
-            ->orderBy($d['order'])->orderBy('id')->paginate(20)->withQueryString();
+            ->orderBy($d['order'])->orderBy('id')->paginate(10)->withQueryString();
         $dates = collect($d['fields'])->where('type', 'date')->pluck('name');
         $rows->getCollection()->transform(function ($m) use ($dates) {
             $a = collect($m->toArray())->except('password', 'remember_token')->all();
@@ -213,7 +204,7 @@ class AdminController extends Controller
     // Daftar dokumen yang sudah dihapus (soft delete), terbaru di atas
     public function trash()
     {
-        return Inertia::render('Admin/Trash', ['docs' => IrrDocument::onlyTrashed()->with('site:site_id,site_name', 'creator:id,name')->latest('deleted_at')->paginate(20)]);
+        return Inertia::render('Admin/Trash', ['docs' => IrrDocument::onlyTrashed()->with('site:site_id,site_name', 'creator:id,name')->latest('deleted_at')->paginate(10)]);
     }
 
     // Kembalikan dokumen terhapus lalu catat ke audit log
