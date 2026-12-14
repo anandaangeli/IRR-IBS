@@ -63,15 +63,10 @@ QR berisi tautan verifikasi yang diawali `APP_URL` di `irr-backend/sys-config/.e
 
 Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bisa dibuka lagi. Untuk dokumen resmi, pakai domain atau IP tetap.
 
-## Pengembangan lokal
+## Pengembangan
 
-```
-cd irr-backend  && composer install && cp .env.example .env && php artisan key:generate && php artisan migrate --seed
-cd irr-frontend && npm install
-```
-
-Jalankan dua terminal: `php artisan serve` (di `irr-backend`) dan `npm run dev` (di `irr-frontend`).
-Build produksi: `npm run build` di `irr-frontend`. Tes: `php artisan test` di `irr-backend`.
+Semua dijalankan lewat Docker, dengan satu-satunya konfigurasi di `irr-backend/sys-config/.env`. Tidak ada `.env` untuk jalan lokal.
+Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `irr-backend` (frontend dan backend perlu ikut di-rebuild).
 
 ## Berkas penting
 

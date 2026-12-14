@@ -1,7 +1,6 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
-import AdminNav from '../../Components/AdminNav.vue';
 
 defineOptions({ layout: AppLayout });
 const props = defineProps({ workflowType: Number });
@@ -15,7 +14,6 @@ const options = [
 
 <template>
   <h1 class="mb-5 text-2xl font-semibold">Admin</h1>
-  <AdminNav />
   <form class="card max-w-2xl space-y-4 p-6" @submit.prevent="form.put('/admin/settings', { preserveScroll: true })">
     <div>
       <h2 class="text-base font-semibold">Alur setelah approver menolak</h2>

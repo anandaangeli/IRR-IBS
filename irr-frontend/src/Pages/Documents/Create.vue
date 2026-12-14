@@ -14,6 +14,8 @@ const year = now.getFullYear();
 // Data form yang dikirim ke server saat disimpan
 const form = useForm({ permit_id: '', site_id: '', site_info: {}, irr_type: 'NEW', extra: [], files: {} });
 watch(() => form.irr_type, (t) => {
+  // Ganti tipe IRR: pilihan site dikosongkan
+  site.value = null; form.site_id = ''; form.site_info = {}; sites.value = []; siteError.value = '';
   if (t === 'RENEWAL') form.extra = []; // berkas tambahan tidak berlaku untuk Renewal
   form.files = Object.fromEntries(Object.entries(form.files).filter(([k]) => k in props.required[t])); // buang berkas yang kotaknya tidak tampil
 });
@@ -22,6 +24,7 @@ const preview = ref('');
 const siteQ = ref('');
 const sites = ref([]);
 const site = ref(null);
+const siteError = ref(''); // pesan jika API hot pipeline gagal dihubungi
 
 // Ambil data JSON dari server tanpa pindah halaman
 const getJson = (url) => fetch(url, { headers: { Accept: 'application/json' } }).then((r) => r.json());
@@ -34,7 +37,13 @@ watch(() => form.permit_id, async () => {
 let t;
 watch(siteQ, (v) => {
   clearTimeout(t);
-  t = setTimeout(async () => (sites.value = v.length >= 2 ? await getJson(`/sites/search?q=${encodeURIComponent(v)}`) : []), 250);
+  t = setTimeout(async () => {
+    siteError.value = '';
+    if (v.length < 2) { sites.value = []; return; }
+    const res = await getJson(`/sites/search?q=${encodeURIComponent(v)}&irr_type=${form.irr_type}`);
+    if (Array.isArray(res)) sites.value = res;
+    else { sites.value = []; siteError.value = res.message || 'Pencarian site gagal.'; }
+  }, 250);
 });
 // Kolom info site: [kunci, label]
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
@@ -75,12 +84,13 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
 
       <div class="relative">
         <label class="label" for="site">Site</label>
-        <input id="site" v-model="siteQ" autocomplete="off" :placeholder="site ? `${site.site_id} - ${site.site_name}` : 'Ketik Site ID atau nama site'" class="field" />
+        <input id="site" v-model="siteQ" autocomplete="off" :placeholder="site ? `${site.site_id} - ${site.site_name}` : 'Ketik Site ID atau nama site (hot pipeline)'" class="field" />
         <ul v-if="sites.length" class="card absolute z-10 mt-1 w-full shadow-lg">
-          <li v-for="s in sites" :key="s.site_id"><button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-paper" @click="pick(s)">{{ s.site_id }} - {{ s.site_name }} <span class="text-mute">{{ s.region }}</span></button></li>
+          <li v-for="s in sites" :key="s.site_id"><button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-paper" @click="pick(s)">{{ s.site_id }} - {{ s.site_name }} <span class="text-mute">{{ s.region || s.building_type }}</span></button></li>
         </ul>
+        <p v-if="siteError" role="alert" class="mt-1 text-sm text-brand-dark">{{ siteError }}</p>
         <div v-if="site" class="mt-3 grid gap-3 border-l-2 border-brand pl-3 sm:grid-cols-2">
-          <p class="text-sm text-mute sm:col-span-2">Terisi dari master site. Ubah bila data di lapangan berbeda.</p>
+          <p class="text-sm text-mute sm:col-span-2">Terisi dari hot pipeline. Ubah bila data di lapangan berbeda.</p>
           <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' ? 'sm:col-span-2' : ''">
             <label class="label !text-xs !text-mute" :for="`si-${k}`">{{ l }}</label>
             <input :id="`si-${k}`" v-model="form.site_info[k]" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" class="field" />

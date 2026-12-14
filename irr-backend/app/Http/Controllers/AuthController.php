@@ -13,7 +13,7 @@ class AuthController extends Controller
     // Tampilkan halaman login
     public function show()
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', ['login' => request('u')]); // NIK dari tautan email
     }
 
     // Login memakai NIK atau email; akun nonaktif ditolak

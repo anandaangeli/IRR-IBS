@@ -8,6 +8,8 @@ use App\Models\MasterPermit;
 use App\Models\MasterSite;
 use App\Services\AuditLogService;
 use App\Services\DocumentNumberService;
+use App\Services\HotPipelineService;
+use Illuminate\Support\Facades\Auth;
 use App\Services\WorkflowEngine;
 use DomainException;
 use App\Support\Html;
@@ -16,6 +18,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Inertia\Inertia;
 
 // Mengurus dokumen IRR: daftar, buat, lihat, unggah berkas, dan tombol aksi alur (submit/approve/reject)
@@ -85,11 +89,12 @@ class IrrDocumentController extends Controller
     private const FIN_REQUIRED = ['irr', 'npv', 'ebitda_margin', 'payback_year'];
 
     // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
-    public function store(Request $r)
+    public function store(Request $r, HotPipelineService $hot)
     {
         $rules = self::SITE_RULES + [
             'permit_id' => 'required|exists:master_permits,permit_id',
-            'site_id' => 'required|exists:master_sites,site_id',
+            // site dari hot pipeline, dicek di bawah
+            'site_id' => 'required|string|max:50',
             'irr_type' => 'required|in:NEW,RENEWAL',
         ];
         foreach (self::REQUIRED as $type => $_) {
@@ -99,9 +104,23 @@ class IrrDocumentController extends Controller
         $rules['extra.*'] = self::FILE_RULE;
         $data = $r->validate($rules);
 
-        $doc = DB::transaction(function () use ($data, $r) {
+        // Cek site ke hot pipeline, simpan ke master jika belum ada
+        $found = null;
+        if (! MasterSite::where('site_id', $data['site_id'])->exists()) {
+            try {
+                $found = $hot->find($data['site_id']);
+            } catch (RuntimeException $e) {
+                throw ValidationException::withMessages(['site_id' => $e->getMessage()]);
+            }
+            if (! $found) {
+                throw ValidationException::withMessages(['site_id' => 'Site tidak ditemukan di hot pipeline.']);
+            }
+        }
+
+        $doc = DB::transaction(function () use ($data, $r, $found) {
+            $master = MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []);
             $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
-            $master = MasterSite::where('site_id', $data['site_id'])->first()->only(self::SITE_FIELDS);
+            $master = $master->only(self::SITE_FIELDS);
             $doc->update(['site_info' => array_merge($master, $data['site_info'] ?? [])]);
             foreach ($data['files'] ?? [] as $type => $file) {
                 $this->attach($doc, $type, $file);
@@ -119,6 +138,17 @@ class IrrDocumentController extends Controller
     // Halaman detail dokumen; hanya untuk user yang terlibat
     public function show(IrrDocument $document)
     {
+        // Tautan email untuk penerima lain: keluar dulu, login ulang sebagai penerima itu
+        $u = request('u');
+        if ($u && request()->user()->nik !== $u) {
+            Auth::logout();
+            request()->session()->invalidate();
+            request()->session()->regenerateToken();
+            session(['url.intended' => url("/documents/{$document->id}")]);
+
+            return redirect('/login?u='.urlencode($u));
+        }
+
         abort_unless($document->isInvolving(request()->user()), 403);
         $document->load('permit', 'site', 'creator:id,name', 'attachments.uploader:id,name,role', 'histories.user:id,name,role');
         if (request()->user()->role === 'ADMIN') {
@@ -321,11 +351,14 @@ class IrrDocumentController extends Controller
         return Storage::disk('local')->response($attachment->file_path, $attachment->original_name, ['Content-Type' => $attachment->mime_type]);
     }
 
-    // Pencarian site (maks 10 hasil) untuk kolom autocomplete
-    public function sites(Request $r)
+    // Pencarian site (maks 10 hasil) dari hot pipeline
+    public function sites(Request $r, HotPipelineService $hot)
     {
-        return MasterSite::where('site_id', 'like', "%{$r->q}%")->orWhere('site_name', 'like', "%{$r->q}%")
-            ->limit(10)->get(['site_id', 'site_name', 'region', 'address', 'building_type', 'total_floor', 'building_tower_count']);
+        try {
+            return $hot->search((string) $r->q);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
     }
 
     // Tampilkan contoh nomor dokumen sebelum dibuat

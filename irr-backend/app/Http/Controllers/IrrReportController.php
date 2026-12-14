@@ -29,7 +29,7 @@ class IrrReportController extends Controller
     {
         $levels = max(1, (int) ApprovalConfig::where('type', 'APPROVAL')->max('lvl_approval'));
         $q = $this->docs($r)->with('permit:permit_id,permit_desc', 'site:site_id,site_name', 'creator:id,name', 'histories.user:id,role')->latest('id');
-        $page = $paginate ? $q->paginate(15)->withQueryString() : $q->get();
+        $page = $paginate ? $q->paginate(10)->withQueryString() : $q->get();
         $rows = ($paginate ? $page->getCollection() : $page)->map(fn ($d) => $this->milestones($d, $levels));
         if ($paginate) {
             $page->setCollection($rows);
