@@ -8,6 +8,7 @@ use ZipArchive;
 /** Penulis .xlsx minimal (satu sheet, baris pertama tebal) tanpa dependensi tambahan. */
 class SimpleXlsx
 {
+    // Buat file sementara lalu kirim sebagai unduhan
     public static function download(string $filename, array $rows): BinaryFileResponse
     {
         // File .xlsx sebenarnya arsip ZIP berisi beberapa berkas XML; dirakit manual di sini

@@ -9,6 +9,7 @@ const text = ref(props.q || '');
 const field = ref(props.by || '');
 // Nilai tiap dropdown penyaring, diisi dari filter yang sedang aktif
 const picked = ref(Object.fromEntries((props.selects || []).map(([k]) => [k, props.values?.[k] ?? ''])));
+// Kirim kata kunci, kolom, dan dropdown ke halaman induk
 const search = () => emit('search', { q: text.value.trim(), by: field.value, ...picked.value });
 // Kotak dikosongkan => hasil langsung kembali penuh
 watch(text, (v) => { if (!v.trim()) search(); });

@@ -11,5 +11,6 @@ class MasterPermit extends Model
 
     protected $casts = ['is_active' => 'boolean', 'type_workflow' => 'integer'];
 
+    // Relasi: baris approval matrix milik produk ini
     public function approvalConfigs() { return $this->hasMany(ApprovalConfig::class, 'permit_id', 'permit_id'); }
 }

@@ -19,6 +19,7 @@ const type = ref(props.filters.type || '');
 const year = ref(props.filters.year || '');
 // Kode status => label untuk dropdown
 const statuses = { DRAFT: 'Draft', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi 2', PRE_APPROVED_PARAF: 'Siap dikirim', IN_APPROVAL: 'Dalam approval', APPROVED: 'Disetujui', REVISION_REQUIRED: 'Perlu revisi' };
+// Kirim filter ke halaman induk
 const search = () => emit('search', { permit_id: permit.value, status: status.value, q: text.value.trim(), ...(props.years && { year: year.value }), ...(props.withType && { type: type.value }) });
 // Dropdown dipilih => langsung menyaring, tanpa tombol Cari
 watch([permit, status, type, year], search);

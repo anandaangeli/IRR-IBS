@@ -13,6 +13,7 @@ class IrrApprovalHistory extends Model
 
     protected $casts = ['acted_at' => 'datetime'];
 
+    // Relasi ke dokumen induk
     public function document() { return $this->belongsTo(IrrDocument::class, 'irr_document_id'); }
 
     public function user() { return $this->belongsTo(User::class); }

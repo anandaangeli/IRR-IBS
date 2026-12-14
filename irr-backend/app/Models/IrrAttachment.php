@@ -11,6 +11,7 @@ class IrrAttachment extends Model
 
     protected $casts = ['is_current' => 'boolean'];
 
+    // Relasi ke dokumen induk
     public function document() { return $this->belongsTo(IrrDocument::class, 'irr_document_id'); }
 
     public function uploader() { return $this->belongsTo(User::class, 'uploaded_by'); }

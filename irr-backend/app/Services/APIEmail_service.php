@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Client\ConnectionException;
 
+// Layanan email lama, belum dipakai (email aktif lewat NotificationService)
 class APIEmail_service
 {
     public function posting_email($data)

@@ -6,7 +6,7 @@ import ApprovalFlow from '../../Components/ApprovalFlow.vue';
 import SearchBar from '../../Components/SearchBar.vue';
 
 defineOptions({ layout: AppLayout });
-// Satu halaman untuk semua master data (site, produk, approval matrix, pengguna); kolomnya datang dari server
+// Satu halaman untuk semua master data (produk, approval matrix, pengguna); kolomnya datang dari server
 const props = defineProps({ resource: String, config: Object, rows: Object, filters: Object, matrix: Array, searchBy: Array, selects: Array });
 // Ada pencarian/penyaring aktif? Dipakai untuk pesan tabel kosong
 const filtered = computed(() => Object.values(props.filters).some(Boolean));
@@ -15,6 +15,7 @@ const filtered = computed(() => Object.values(props.filters).some(Boolean));
 const permitId = ref(props.matrix?.[0]?.permit_id ?? '');
 watch(() => props.matrix, (m) => { if (m && !m.some((p) => p.permit_id === permitId.value)) permitId.value = m[0]?.permit_id ?? ''; });
 
+// Cari/saring di server tanpa pindah halaman
 const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState: true, replace: true });
 
 // Kolom yang tampil di tabel (yang bertanda list)
@@ -26,6 +27,7 @@ const blank = () => ({
   ...Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'checkbox' ? true : ''])),
   ...(props.resource === 'approvals' && { permit_ids: [] }),
 });
+// Form tambah/ubah data
 const form = useForm(blank());
 
 // Buka form: tambah baru (tanpa row) atau ubah data (dengan row)
