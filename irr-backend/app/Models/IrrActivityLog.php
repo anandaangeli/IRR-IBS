@@ -14,5 +14,6 @@ class IrrActivityLog extends Model
     // Nilai lama/baru disimpan sebagai JSON, otomatis jadi array
     protected $casts = ['old_values' => 'array', 'new_values' => 'array'];
 
+    // Relasi ke dokumen induk
     public function document() { return $this->belongsTo(IrrDocument::class, 'irr_document_id'); }
 }

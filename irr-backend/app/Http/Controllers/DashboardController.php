@@ -7,6 +7,7 @@ use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
+    // Dashboard: jumlah dokumen per kelompok dan 8 antrean teratas
     public function __invoke()
     {
         $u = request()->user();

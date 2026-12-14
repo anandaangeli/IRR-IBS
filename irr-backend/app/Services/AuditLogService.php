@@ -8,6 +8,7 @@ use App\Models\IrrDocument;
 // Mencatat aksi user ke tabel audit, lengkap dengan IP dan browser
 class AuditLogService
 {
+    // Simpan satu baris audit; user diambil dari request
     public static function record(string $event, string $description, ?IrrDocument $doc = null, ?array $old = null, ?array $new = null): IrrActivityLog
     {
         $user = request()->user();

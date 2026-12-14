@@ -9,6 +9,7 @@ defineOptions({ layout: AppLayout });
 const props = defineProps({ docs: Array });
 // Filter yang sedang dipakai; disaring langsung di browser
 const term = ref({ permit_id: '', status: '', q: '' });
+// Ada filter aktif? untuk pesan daftar kosong
 const filtering = computed(() => Object.values(term.value).some(Boolean));
 const shown = computed(() => {
   const { permit_id, status, q } = term.value;

@@ -45,6 +45,7 @@ class IrrDocumentController extends Controller
     // Aturan unggah: jenis berkas yang diizinkan dan maksimal 10 MB
     private const FILE_RULE = 'file|mimes:pdf,xls,xlsx,csv,doc,docx,jpg,jpeg,png,gif,webp|max:10240';
 
+    // Perpindahan status dokumen ditangani WorkflowEngine
     public function __construct(private WorkflowEngine $wf) {}
 
     // Berkas wajib untuk New; Renewal mewajibkan semua jenis di REQUIRED

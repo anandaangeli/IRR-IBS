@@ -62,6 +62,7 @@ const steps = computed(() => [
   ...Array.from({ length: props.levels }, (_, i) => ({ label: `Approval ${i + 1}`, done: `Approved ${i + 1}`, at: histTime((h) => h.stage === `APPROVAL_LVL_${i + 1}` && h.action === 'APPROVE') })),
   { label: 'Approved', at: props.doc.status === 'APPROVED' ? histTime((h) => h.action === 'APPROVE') : null },
 ]);
+// Indeks tahap di rel progres, termasuk pemegang revisi saat ditolak
 const current = computed(() => {
   const d = props.doc;
   if (d.status === 'APPROVED') return steps.value.length;
@@ -98,6 +99,7 @@ const dataForm = useForm({
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
 // Form info site (diedit pembuat dokumen)
 const siteForm = useForm({ site_info: Object.fromEntries(siteFields.map(([k]) => [k, props.siteData[k] ?? ''])) });
+// Simpan info site yang diedit pembuat dokumen
 const saveSite = () => siteForm.put(`/documents/${props.doc.id}/site`, { preserveScroll: true });
 // Lihat langsung di tab baru hanya untuk PDF dan gambar; Excel/Word cukup diunduh.
 const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
@@ -122,6 +124,7 @@ const older = (a) => {
 const myRole = usePage().props.auth.user.role;
 // Budget (pemegang 'paraf') boleh mengganti semua berkas pendukung; peran lain hanya berkas tambahan perannya
 const canReplace = (a) => a.file_type !== 'INITIALED_PARAF' && (has('paraf') || (a.file_type === 'OTHER' && (has('upload') || has('edit')) && a.uploader?.role === myRole));
+// Ganti isi berkas dengan versi baru
 const replaceFile = (a, e) => { const file = e.target.files[0]; if (file) router.post(`/attachments/${a.id}/replace`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 // Urutan dan format tampilan baca mengikuti lembar P&L cetak.
 const val = (v, kind) => (v === null || v === undefined || v === '' || Number(v) === 0 ? '-' : Number(v).toLocaleString('id-ID') + (kind === 'pct' ? '%' : ''));
@@ -130,6 +133,7 @@ const siteRows = computed(() => [['Nama site', props.siteData.site_name, true], 
 // Nama kejadian audit log yang ramah dibaca
 const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', UPLOAD_PARAF: 'Summary Review diunggah', DELETE_DOC: 'Draft dihapus', RESTORE_DOC: 'Dokumen dikembalikan', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
 const logLabel = (e) => LOG_LABELS[e] || (e?.startsWith('SUBMIT_') ? 'Dikirim' : e);
+// Keterangan log hanya untuk kejadian yang labelnya belum cukup jelas
 const logDetail = (l) => (['APPROVE', 'REJECT', 'RESUBMIT', 'CREATE_DOC', 'UPDATE_DATA', 'PRINT_PRE_IRR', 'PRINT_FINAL_IRR'].includes(l.event_type) || l.event_type?.startsWith('SUBMIT_') ? '' : l.description);
 const filled = (a) => a.filter((x) => x.title?.trim() || x.value?.trim()); // baris kosong dibuang
 // Simpan data; baris tambahan yang kosong dibuang dulu

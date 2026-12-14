@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/vue3';
 
 // Form login; dikirim ke /login, error validasi muncul di form.errors
 const props = defineProps({ login: String });
+// NIK bisa terisi dari tautan email
 const form = useForm({ login: props.login || '', password: '', remember: false });
 </script>
 
