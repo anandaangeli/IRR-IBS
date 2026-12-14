@@ -1,42 +1,52 @@
 <script setup>
-import { ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { RotateCcw } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
+import Pager from '../../Components/Pager.vue';
+import ConfirmDelete from '../../Components/ConfirmDelete.vue';
 
-// Daftar draft yang sudah dihapus; Admin bisa mengembalikannya
+// Draft yang sudah dihapus; hanya Admin yang bisa mengembalikan
 defineOptions({ layout: AppLayout });
 defineProps({ docs: Object });
+const isAdmin = computed(() => usePage().props.auth.user.role === 'ADMIN');
 
-const busy = ref(false); // cegah klik ganda saat permintaan berjalan
-// Minta konfirmasi dulu, lalu kembalikan dokumen
-const restore = (d) => confirm(`Kembalikan ${d.document_no}?`) && router.post(`/admin/trash/${d.id}/restore`, {}, { preserveScroll: true, onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
-// Format tanggal dan jam Indonesia
+const busy = ref(false); // cegah klik ganda
+const restoring = ref(null); // dokumen yang mau dikembalikan
+function restore() {
+  router.post(`/admin/trash/${restoring.value.id}/restore`, {}, { preserveScroll: true, onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
+  restoring.value = null;
+}
 const date = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 </script>
 
 <template>
-  <h1 class="mb-5 text-2xl font-semibold">Admin</h1>
-  <p class="mb-3 text-sm text-mute">Draft yang dihapus pembuatnya. Setelah dikembalikan, dokumen muncul lagi sebagai Draft.</p>
-  <div class="card overflow-x-auto">
-    <table class="w-full text-left text-sm">
-      <thead class="border-b border-line text-mute">
-        <tr><th class="px-4 py-3">Nomor dokumen</th><th class="px-4 py-3">Site</th><th class="px-4 py-3">Inisiator</th><th class="px-4 py-3">Dihapus</th><th class="px-4 py-3"></th></tr>
+  <div class="mb-5">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Sampah</p>
+    <h1 class="mt-0.5 text-2xl font-bold">Dokumen terhapus</h1>
+    <p class="text-sm text-mute">Draft yang dihapus pembuatnya. {{ isAdmin ? 'Setelah dikembalikan, dokumen muncul lagi sebagai Draft.' : 'Untuk mengembalikan dokumen, hubungi admin.' }}</p>
+  </div>
+
+  <div class="overflow-x-auto rounded-md border border-line bg-white">
+    <table class="w-full text-left text-[13px]">
+      <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
+        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Nomor dokumen</th><th>Site</th><th>Inisiator</th><th>Dihapus</th><th v-if="isAdmin" class="w-20 text-right">Aksi</th></tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="d in docs.data" :key="d.id">
-          <td class="px-4 py-3 font-mono font-medium">{{ d.document_no }}</td>
-          <td class="px-4 py-3">{{ d.site?.site_name || d.site_id }}</td>
-          <td class="px-4 py-3">{{ d.creator?.name || '-' }}</td>
-          <td class="px-4 py-3 text-mute">{{ date(d.deleted_at) }}</td>
-          <td class="px-4 py-3 text-right"><button class="btn-ghost" :disabled="busy" @click="restore(d)">Kembalikan</button></td>
+        <tr v-for="d in docs.data" :key="d.id" class="[&>td]:px-4 [&>td]:py-2.5 hover:bg-paper">
+          <td class="whitespace-nowrap font-mono">{{ d.document_no }}</td>
+          <td>{{ d.site?.site_name || d.site_id }}</td>
+          <td>{{ d.creator?.name || '-' }}</td>
+          <td class="whitespace-nowrap text-mute">{{ date(d.deleted_at) }}</td>
+          <td v-if="isAdmin" class="text-right">
+            <button class="icon-btn hover:border-blue-600 hover:text-blue-600 disabled:opacity-50" title="Kembalikan" :aria-label="`Kembalikan ${d.document_no}`" :disabled="busy" @click="restoring = d"><RotateCcw class="h-4 w-4" /></button>
+          </td>
         </tr>
-        <tr v-if="!docs.data.length"><td colspan="5" class="px-4 py-10 text-center text-mute">Tidak ada dokumen terhapus.</td></tr>
+        <tr v-if="!docs.data.length"><td :colspan="isAdmin ? 5 : 4" class="px-4 py-10 text-center text-mute">Tidak ada dokumen terhapus.</td></tr>
       </tbody>
     </table>
   </div>
-  <!-- Tombol pindah halaman, muncul jika data lebih dari 10 -->
-  <div v-if="docs.last_page > 1" class="mt-3 flex gap-2">
-    <button class="btn-ghost" :disabled="!docs.prev_page_url" @click="router.get(docs.prev_page_url)">Sebelumnya</button>
-    <button class="btn-ghost" :disabled="!docs.next_page_url" @click="router.get(docs.next_page_url)">Berikutnya</button>
-  </div>
+  <Pager :page="docs" />
+
+  <ConfirmDelete v-if="restoring" title="Kembalikan dokumen?" yes="Ya, kembalikan" :icon="RotateCcw" :name="restoring.document_no" note="akan muncul lagi sebagai Draft." @yes="restore" @no="restoring = null" />
 </template>

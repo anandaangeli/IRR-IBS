@@ -20,6 +20,7 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/dashboard');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/documents', [Doc::class, 'index']);
+    Route::get('/trash', [AdminController::class, 'trash']); // semua user: lihat saja; kembalikan tetap khusus admin
     Route::get('/documents/create', [Doc::class, 'create']);
     Route::get('/documents/preview-number', [Doc::class, 'previewNumber']);
     Route::get('/sites/search', [Doc::class, 'sites']);

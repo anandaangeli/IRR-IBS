@@ -1,79 +1,107 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChartColumn, FileText, Inbox, LayoutDashboard, LogOut, Settings } from 'lucide-vue-next';
+import { ChevronRight } from 'lucide-vue-next';
+import NavIcon from '../Components/NavIcon.vue';
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
-// Nama jabatan yang tampil di bawah nama user
 const roleLabel = { INITIATOR: 'Building Relation', CHECKER1: 'Corporate Finance', CHECKER2: 'Budget', APPROVER: 'Approver', ADMIN: 'Admin' };
-// Menu per peran: Admin melihat Dashboard, Laporan, Admin; peran lain tanpa Laporan
-const baseMenu = [
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Antrean saya', href: '/inbox', icon: Inbox },
-  { label: 'Dokumen IRR', href: '/documents', icon: FileText },
-  { label: 'Laporan', href: '/reports', icon: ChartColumn },
-];
-const adminMenu = [baseMenu[0], baseMenu[3], { label: 'Admin', href: '/admin', icon: Settings }];
-const userMenu = baseMenu.slice(0, 3); // Laporan hanya untuk admin
-const menu = computed(() => (user.value.role === 'ADMIN' ? adminMenu : userMenu));
-// Menu aktif jika alamat halaman diawali alamat menu
+const initials = computed(() => user.value.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase());
+
+// Menu per peran: [judul grup, [label, alamat, ikon]]
+const menu = computed(() => (user.value.role === 'ADMIN'
+  ? [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Laporan', '/reports', 'laporan']]],
+     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Pengguna', '/admin/users', 'pengguna']]]]
+  : [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Antrean saya', '/inbox', 'antrean'], ['Dokumen IRR', '/documents', 'dokumen']]]]));
+// Sampah (dokumen terhapus) dipisah di bawah
+const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
+
 const active = (href) => page.url.split('?')[0].startsWith(href);
-// Submenu Admin, tampil di bawah menu Admin saat halaman admin dibuka
-const adminSub = [['settings', 'Pengaturan alur'], ['permits', 'Produk'], ['approvals', 'Approval matrix'], ['users', 'Pengguna'], ['trash', 'Dokumen terhapus']];
-const inAdmin = computed(() => page.url.startsWith('/admin'));
-const subActive = (k) => page.url.split('?')[0] === `/admin/${k}`;
+// Breadcrumb [label, alamat]: grup > menu aktif > halaman di dalamnya; yang terakhir tidak bisa diklik
+const crumbs = computed(() => {
+  const path = page.url.split('?')[0];
+  const found = menu.value.flatMap(([group, items]) => items.map((m) => [group, m])).find(([, m]) => active(m[1]));
+  if (!found) return active(trash.value[1]) ? [['Sampah'], [trash.value[0]]] : [['IRR']];
+  const [group, [label, href]] = found;
+  const sub = path === '/documents/create' ? 'Buat dokumen' : /^\/documents\/\d+/.test(path) ? 'Detail dokumen' : null;
+  return [[group, group === 'Utama' ? '/dashboard' : '/admin/settings'], [label, href], ...(sub ? [[sub]] : [])];
+});
+const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), trash.value]);
 </script>
 
 <template>
-  <div class="min-h-screen lg:flex">
-    <!-- Menu samping (layar lebar) -->
-    <aside class="hidden w-60 shrink-0 flex-col border-r border-line bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
-      <Link href="/dashboard" class="flex items-center gap-3 px-5 py-5">
-        <img src="/ibs-logo.png" alt="" class="h-9 w-9" />
+  <!-- Layar lebar: tinggi pas layar, yang di-scroll cuma isi halaman -->
+  <div class="min-h-screen bg-paper lg:flex lg:h-screen lg:overflow-hidden">
+    <!-- Sidebar (layar lebar) -->
+    <aside class="hidden w-64 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
+      <Link href="/dashboard" class="flex items-center gap-2.5">
+        <span class="flex h-10 w-10 items-center justify-center rounded-[10px] border border-line bg-white"><img src="/ibs-logo.png" alt="" class="h-7 w-7" /></span>
         <span class="leading-tight"><span class="block font-semibold">IRR</span><span class="block text-xs text-mute">Document Management</span></span>
       </Link>
-      <nav class="flex-1 space-y-0.5 px-3" aria-label="Menu utama">
-        <template v-for="m in menu" :key="m.href">
-          <Link :href="m.href" class="flex items-center gap-3 rounded border-l-2 px-3 py-2 text-sm font-medium"
-            :class="active(m.href) ? 'border-brand bg-paper text-ink' : 'border-transparent text-mute hover:bg-paper hover:text-ink'">
-            <component :is="m.icon" class="h-4 w-4" />{{ m.label }}
+
+      <nav class="flex-1 space-y-5 overflow-y-auto" aria-label="Menu utama">
+        <div v-for="[group, items] in menu" :key="group" class="space-y-1">
+          <p class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-mute">{{ group }}</p>
+          <Link v-for="[label, href, icon] in items" :key="href" :href="href" class="nav-item" :class="{ 'nav-active': active(href) }">
+            <span class="nav-tile"><NavIcon :name="icon" class="h-[18px] w-[18px]" /></span>{{ label }}
           </Link>
-          <div v-if="m.href === '/admin' && inAdmin" class="ml-7 space-y-0.5 border-l border-line pl-2">
-            <Link v-for="[k, l] in adminSub" :key="k" :href="`/admin/${k}`" class="block rounded px-3 py-1.5 text-sm"
-              :class="subActive(k) ? 'bg-paper font-medium text-ink' : 'text-mute hover:bg-paper hover:text-ink'">{{ l }}</Link>
-          </div>
-        </template>
+        </div>
       </nav>
-      <div class="border-t border-line p-4">
-        <div class="text-sm font-medium leading-tight">{{ user.name }}</div>
-        <div class="mb-3 text-xs text-mute">{{ roleLabel[user.role] }}</div>
-        <button class="btn-ghost w-full !justify-start" @click="router.post('/logout')"><LogOut class="h-4 w-4" />Keluar</button>
+
+      <div class="border-t border-line pt-3">
+        <Link :href="trash[1]" class="nav-item" :class="{ 'nav-active': active(trash[1]) }">
+          <span class="nav-tile"><NavIcon :name="trash[2]" class="h-[18px] w-[18px]" /></span>{{ trash[0] }}
+        </Link>
+      </div>
+
+      <!-- profil + tombol keluar -->
+      <div class="rounded-xl border border-line bg-white p-2.5 shadow-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#E03A43] to-[#9E151D] text-xs font-medium text-white">{{ initials }}</span>
+          <span class="min-w-0 flex-1 leading-tight"><span class="block truncate text-sm font-medium">{{ user.name }}</span><span class="block text-xs text-mute">{{ roleLabel[user.role] }}</span></span>
+        </div>
+        <button class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-brand/30 bg-brand-soft py-2 text-sm font-medium text-brand-dark hover:border-brand hover:bg-brand hover:text-white" @click="router.post('/logout')">
+          <NavIcon name="keluar" class="h-[18px] w-[18px]" />Keluar
+        </button>
       </div>
     </aside>
 
-    <div class="min-w-0 flex-1">
+    <!-- Panel isi -->
+    <div class="flex min-w-0 flex-1 flex-col bg-white lg:border-l lg:border-line">
       <!-- Menu atas (layar kecil) -->
-      <header class="border-b border-line bg-white lg:hidden">
+      <header class="border-b border-line lg:hidden">
         <div class="flex items-center justify-between px-4 py-3">
           <Link href="/dashboard" class="flex items-center gap-2"><img src="/ibs-logo.png" alt="" class="h-7 w-7" /><span class="font-semibold">IRR</span></Link>
-          <button class="btn-ghost !px-2.5" aria-label="Keluar" @click="router.post('/logout')"><LogOut class="h-4 w-4" /></button>
+          <button class="flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-dark" @click="router.post('/logout')"><NavIcon name="keluar" class="h-4 w-4" />Keluar</button>
         </div>
         <nav class="flex gap-4 overflow-x-auto px-4" aria-label="Menu utama">
-          <Link v-for="m in menu" :key="m.href" :href="m.href" class="-mb-px whitespace-nowrap border-b-2 py-2 text-sm font-medium"
-            :class="active(m.href) ? 'border-brand text-ink' : 'border-transparent text-mute'">{{ m.label }}</Link>
-        </nav>
-        <!-- Submenu Admin di layar kecil -->
-        <nav v-if="inAdmin" class="flex gap-4 overflow-x-auto border-t border-line px-4" aria-label="Menu admin">
-          <Link v-for="[k, l] in adminSub" :key="k" :href="`/admin/${k}`" class="-mb-px whitespace-nowrap border-b-2 py-2 text-sm"
-            :class="subActive(k) ? 'border-brand font-medium text-ink' : 'border-transparent text-mute'">{{ l }}</Link>
+          <Link v-for="[label, href] in allItems" :key="href" :href="href" class="-mb-px whitespace-nowrap border-b-2 py-2 text-sm font-medium"
+            :class="active(href) ? 'border-brand text-ink' : 'border-transparent text-mute'">{{ label }}</Link>
         </nav>
       </header>
 
-      <main class="mx-auto max-w-6xl px-6 py-8">
-        <div v-if="page.props.flash.success" class="mb-5 rounded border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div>
+      <!-- Breadcrumb -->
+      <div class="hidden h-14 shrink-0 items-center gap-2 border-b border-line px-8 lg:flex">
+        <template v-for="([label, href], i) in crumbs" :key="i">
+          <ChevronRight v-if="i" class="h-3.5 w-3.5 text-mute" />
+          <component :is="href && i < crumbs.length - 1 ? Link : 'span'" :href="href"
+            :class="[i ? 'text-sm font-medium' : 'text-[11px] font-semibold uppercase tracking-wider text-mute', href && i < crumbs.length - 1 && 'hover:text-brand hover:underline', i && i < crumbs.length - 1 && 'text-mute']">{{ label }}</component>
+        </template>
+      </div>
+
+      <!-- scroll-region: posisi scroll diatur Inertia saat pindah halaman -->
+      <main scroll-region class="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6">
+        <div v-if="page.props.flash.success" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div>
         <slot />
       </main>
     </div>
   </div>
 </template>
+
+<style scoped>
+.nav-item { @apply flex items-center gap-2.5 rounded-[10px] border border-transparent py-1.5 pl-1.5 pr-2.5 text-sm font-medium text-mute hover:text-ink; }
+.nav-tile { @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white; }
+.nav-active { @apply border-line bg-white text-ink shadow-sm; }
+.nav-active .nav-tile { @apply border-brand bg-brand text-white shadow-md shadow-brand/30; }
+</style>
