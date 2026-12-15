@@ -50,6 +50,10 @@ Route::middleware('auth')->group(function () {
         // Dokumen terhapus; harus di atas /{resource} agar tidak tertangkap CRUD master data
         Route::get('/trash', [AdminController::class, 'trash']);
         Route::post('/trash/{id}/restore', [AdminController::class, 'restore']);
+        // Laporan riwayat dokumen; juga harus di atas /{resource}
+        Route::get('/history', [Report::class, 'historyPage']);
+        Route::get('/history/export', [Report::class, 'historyExport']);
+        Route::get('/history/zip', [Report::class, 'historyZip']);
         Route::get('/{resource}', [AdminController::class, 'index']);
         Route::post('/{resource}', [AdminController::class, 'store']);
         Route::put('/{resource}/{id}', [AdminController::class, 'update']);
