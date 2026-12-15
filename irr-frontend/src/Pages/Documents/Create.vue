@@ -2,7 +2,7 @@
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
 import { ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { Check, ChevronLeft, ChevronRight, Paperclip, Pencil, Save, Send, Upload, X } from 'lucide-vue-next';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, Paperclip, Pencil, Save, Send, Upload, X } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 
 defineOptions({ layout: AppLayout });
@@ -65,7 +65,8 @@ const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
 const removing = ref(null); // nomor berkas yang mau dihapus
 // Simpan sebagai draft, atau simpan lalu langsung kirim (dikonfirmasi dulu)
 const sending = ref(false);
-const save = (send) => { sending.value = false; form.transform((d) => ({ ...d, send: send ? 1 : 0 })).post('/documents', { forceFormData: true }); };
+const mode = ref(''); // tombol mana yang sedang diproses
+const save = (send) => { sending.value = false; mode.value = send ? 'send' : 'draft'; form.transform((d) => ({ ...d, send: send ? 1 : 0 })).post('/documents', { forceFormData: true }); };
 // Batal: tanya dulu kalau form sudah diisi
 const leaving = ref(false);
 const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/documents'));
@@ -188,8 +189,8 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
     <div class="mt-4 flex justify-end gap-2 border-t border-line pt-4">
       <span v-if="draft" class="self-center text-xs text-mute">Selesaikan dulu perubahan info site.</span>
       <button type="button" class="btn-ghost rounded-lg" @click="leave">Batal</button>
-      <button :disabled="form.processing || !!draft" class="btn-ghost rounded-lg"><Save class="h-4 w-4" />Simpan sebagai draft</button>
-      <button type="button" :disabled="form.processing || !!draft" class="btn-brand rounded-lg" @click="sending = true"><Send class="h-4 w-4" />{{ form.processing ? 'Menyimpan…' : 'Simpan &amp; kirim' }}</button>
+      <button :disabled="form.processing || !!draft" class="btn-ghost rounded-lg"><LoaderCircle v-if="form.processing && mode === 'draft'" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />{{ form.processing && mode === 'draft' ? 'Menyimpan…' : 'Simpan sebagai draft' }}</button>
+      <button type="button" :disabled="form.processing || !!draft" class="btn-brand rounded-lg" @click="sending = true"><LoaderCircle v-if="form.processing && mode === 'send'" class="h-4 w-4 animate-spin" /><Send v-else class="h-4 w-4" />{{ form.processing && mode === 'send' ? 'Menyimpan…' : 'Simpan &amp; kirim' }}</button>
     </div>
   </form>
 

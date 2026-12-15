@@ -60,7 +60,7 @@ class IrrDocumentController extends Controller
     // Daftar dokumen yang melibatkan user, bisa dicari dan difilter, 10 per halaman
     public function index(Request $r)
     {
-        $docs = IrrDocument::query()->with('site:site_id,site_name')
+        $docs = IrrDocument::query()->with('site:site_id,site_name', 'permit')
             ->withExists(['histories as revised' => fn ($h) => $h->where('action', 'RESUBMIT')])
             ->involving($r->user())
             ->search($r->q, $r->by)
@@ -69,6 +69,12 @@ class IrrDocumentController extends Controller
             ->when($r->year, fn ($q, $v) => $q->where('year', $v))
             ->when(in_array($r->type, ['NEW', 'RENEWAL']), fn ($q) => $q->where('irr_type', $r->type))
             ->latest('id')->paginate(10)->withQueryString();
+
+        // Aksi yang boleh dilakukan user, untuk ikon Ubah dan Hapus di tabel
+        $docs->getCollection()->each(function ($d) use ($r) {
+            $a = $this->wf->actions($d, $r->user());
+            $d->setAttribute('acts', ['edit' => (bool) array_intersect($a, ['edit', 'upload']), 'delete' => in_array('delete', $a)]);
+        });
 
         $years = IrrDocument::involving($r->user())->distinct()->orderByDesc('year')->pluck('year');
 
@@ -192,7 +198,7 @@ class IrrDocumentController extends Controller
     {
         $this->wf->delete($document, $r->user());
 
-        return redirect('/documents')->with('success', "Draft {$document->document_no} dihapus.");
+        return redirect($r->query('from') === 'inbox' ? '/inbox' : '/documents')->with('success', "Draft {$document->document_no} dihapus."); // kembali ke daftar asal
     }
 
     // Unggah satu berkas wajib
@@ -290,7 +296,14 @@ class IrrDocumentController extends Controller
         }
         // Baris tambahan dinamis Financial Summary: daftar {title, value}.
         $rules += ['financial.extra' => 'nullable|array|max:50', 'financial.extra.*.title' => 'required|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
-        $d = $r->validate($rules);
+        // Pesan kesalahan berbahasa Indonesia, ditampilkan di bawah kolom yang bermasalah
+        $names = ['irr' => 'IRR', 'npv' => 'NPV', 'ebitda_margin' => 'EBITDA margin', 'payback_year' => 'Payback'];
+        $messages = ['financial.extra.*.title.required' => 'Judul field tambahan wajib diisi (atau hapus barisnya).'];
+        foreach ($names as $k => $n) {
+            $messages["financial.$k.required"] = "$n wajib diisi.";
+            $messages["financial.$k.numeric"] = "$n harus berupa angka.";
+        }
+        $d = $r->validate($rules, $messages);
         $technical = $d['technical'] ?? [];
         if (isset($technical['others'])) {
             $technical['others'] = Html::rich($technical['others']); // sanitasi HTML dari CKEditor

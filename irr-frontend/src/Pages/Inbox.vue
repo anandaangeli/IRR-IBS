@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { ChevronRight } from 'lucide-vue-next';
 import AppLayout from '../Layouts/AppLayout.vue';
 import StatusBadge from '../Components/StatusBadge.vue';
 import DocFilter from '../Components/DocFilter.vue';
 import NavIcon from '../Components/NavIcon.vue';
+import DocActions from '../Components/DocActions.vue';
 
 defineOptions({ layout: AppLayout });
 const props = defineProps({ docs: Array });
@@ -36,21 +36,21 @@ const open = (d) => router.visit(`/documents/${d.id}`);
   </div>
 
   <div class="overflow-x-auto rounded-md border border-line bg-white">
-    <table v-if="shown.length" class="w-full min-w-[820px] text-left text-[13px]">
+    <table v-if="shown.length" class="w-full text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
-        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Dokumen</th><th>Produk</th><th class="w-24">Jenis</th><th class="w-40">Status</th><th class="w-32">Diubah</th><th class="w-10"></th></tr>
+        <tr class="[&>th]:whitespace-nowrap [&>th]:px-3 md:[&>th]:px-4 [&>th]:py-3"><th>Dokumen</th><th class="hidden md:table-cell">Produk</th><th class="hidden w-24 md:table-cell">Jenis</th><th class="md:w-40">Status</th><th class="hidden w-32 xl:table-cell">Diubah</th><th class="text-right md:w-32">Aksi</th></tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="d in shown" :key="d.id" class="cursor-pointer [&>td]:px-4 [&>td]:py-2.5 hover:bg-paper" @click="open(d)">
+        <tr v-for="d in shown" :key="d.id" class="cursor-pointer [&>td]:px-3 md:[&>td]:px-4 [&>td]:py-3 hover:bg-paper" @click="open(d)">
           <td>
             <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
             <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site_name }}</p>
           </td>
-          <td>{{ d.permit_desc || '-' }}</td>
-          <td>{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
+          <td class="hidden md:table-cell">{{ d.permit_desc || '-' }}</td>
+          <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
           <td><StatusBadge :status="d.status" /></td>
-          <td class="whitespace-nowrap text-mute">{{ date(d.updated_at) }}</td>
-          <td class="text-mute"><ChevronRight class="h-4 w-4" /></td>
+          <td class="hidden whitespace-nowrap text-mute xl:table-cell">{{ date(d.updated_at) }}</td>
+          <td class="text-right"><DocActions :doc="d" from="inbox" /></td>
         </tr>
       </tbody>
     </table>

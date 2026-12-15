@@ -64,7 +64,8 @@ const lebar = (f) => ['textarea', 'checkbox', 'password'].includes(f.type) || (p
 const wajib = (f) => (f.type === 'password' ? editing.value === 'new' : f.required);
 const done = { preserveScroll: true, onSuccess: () => (editing.value = null) };
 const save = () => (editing.value === 'new' ? form.post(`/admin/${props.resource}`, done) : form.put(`/admin/${props.resource}/${editing.value}`, done));
-const remove = (id) => router.delete(`/admin/${props.resource}/${id}`, { preserveScroll: true, onFinish: () => (confirmDelete.value = null) });
+const removing = ref(false);
+const remove = (id) => router.delete(`/admin/${props.resource}/${id}`, { preserveScroll: true, onStart: () => (removing.value = true), onFinish: () => { removing.value = false; confirmDelete.value = null; } });
 // Nama data yang mau dihapus, tampil di popup
 const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDelete.value));
 </script>
@@ -113,7 +114,7 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
   </div>
   <Pager v-if="!matrix" :page="rows" unit="data" />
 
-  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" @yes="remove(deleting.id)" @no="confirmDelete = null" />
+  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" :busy="removing" @yes="remove(deleting.id)" @no="confirmDelete = null" />
 
   <!-- popup tambah / ubah -->
   <div v-if="editing" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm" @click.self="editing = null">

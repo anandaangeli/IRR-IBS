@@ -1,8 +1,10 @@
 <script setup>
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { Check, CircleCheck, Download, Eye, FileText, OctagonX, Printer, Send, Trash2 } from 'lucide-vue-next';
+import { ArrowLeft, Check, CircleCheck, Download, Eye, FileText, History, LoaderCircle, OctagonX, Paperclip, Pencil, Printer, Save, Send, Trash2, Upload, X } from 'lucide-vue-next';
+import ConfirmDelete from '../../Components/ConfirmDelete.vue';
 import RupiahInput from '../../Components/RupiahInput.vue';
+import DecimalInput from '../../Components/DecimalInput.vue';
 const RichText = defineAsyncComponent(() => import('../../Components/RichText.vue')); // CKEditor dimuat hanya saat form edit tampil
 import DynamicRows from '../../Components/DynamicRows.vue';
 import AppLayout from '../../Layouts/AppLayout.vue';
@@ -31,13 +33,24 @@ const stage = (s) => ({ DRAFT: 'Building Relation', VERIF_1: 'Verifikasi 1', VER
 const show = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const rp = (v) => (v === null || v === undefined ? '-' : Number(v).toLocaleString('id-ID'));
 
+// Tujuan tombol Kembali: daftar tempat dokumen ini dibuka (Antrean, Laporan, dll); selain itu Dokumen IRR
+const backTo = (() => {
+  const prev = sessionStorage.getItem('prevPath') || '';
+  const known = [['/inbox', 'Antrean saya'], ['/reports', 'Laporan'], ['/admin/history', 'Riwayat dokumen'], ['/trash', 'Dokumen terhapus'], ['/admin/trash', 'Dokumen terhapus'], ['/dashboard', 'Dashboard']];
+  const hit = known.find(([p]) => prev === p || prev.startsWith(p + '?') || prev.startsWith(p + '/'));
+  return hit ? { url: prev, label: hit[1] } : { url: prev.startsWith('/documents?') || prev === '/documents' ? prev : '/documents', label: 'Dokumen IRR' };
+})();
+const back = () => router.visit(backTo.url);
+// Budget di Verifikasi 2: Kirim belum ada karena Summary Review belum diunggah
+const needSummary = computed(() => has('paraf') && !has('submit') && !parafFile.value);
+const toSummary = () => document.getElementById('summary-review')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 const busy = ref(false); // cegah klik ganda saat permintaan berjalan
 // Kirim aksi alur (submit/approve/reject) ke server; tombol dikunci selama proses
 const doAction = (path, data = {}) => router.post(`/documents/${props.doc.id}/${path}`, data, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => { modal.value = null; reason.value = ''; }, preserveScroll: true });
 // Konfirmasi untuk aksi penting; semuanya memicu email pemberitahuan.
 const confirms = computed(() => ({
   reject: { icon: OctagonX, tone: 'bg-brand-soft text-brand-dark', title: 'Tolak dokumen?', warn: 'Dokumen dikembalikan untuk revisi dan email pemberitahuan terkirim. Pastikan alasan sudah jelas.', btn: 'Ya, tolak', cls: 'btn-brand' },
-  approve: { icon: CircleCheck, tone: 'bg-emerald-100 text-emerald-700', title: 'Setujui dokumen?', warn: 'Anda menyetujui dokumen ini. Tindakan ini tidak dapat dibatalkan dan email pemberitahuan terkirim.', btn: 'Ya, setujui', cls: 'btn-primary' },
+  approve: { icon: CircleCheck, tone: 'bg-emerald-100 text-emerald-700', title: 'Setujui dokumen?', warn: 'Anda menyetujui dokumen ini. Tindakan ini tidak dapat dibatalkan dan email pemberitahuan terkirim.', btn: 'Ya, setujui', cls: 'btn bg-emerald-600 text-white hover:bg-emerald-700' },
   submit: { icon: Send, tone: 'bg-brand-soft text-brand-dark', title: props.doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang dokumen?' : 'Kirim dokumen?', warn: 'Dokumen dikirim ke tahap berikutnya dan email pemberitahuan terkirim. Pastikan data dan berkas sudah benar.', btn: 'Ya, kirim', cls: 'btn-brand' },
   delete: { icon: Trash2, tone: 'bg-brand-soft text-brand-dark', title: 'Hapus draft?', warn: 'Draft hilang dari daftar dan antrean. Nomor dokumennya tidak dipakai ulang.', btn: 'Ya, hapus', cls: 'btn-brand' },
 }[modal.value]));
@@ -99,8 +112,11 @@ const dataForm = useForm({
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
 // Form info site (diedit pembuat dokumen)
 const siteForm = useForm({ site_info: Object.fromEntries(siteFields.map(([k]) => [k, props.siteData[k] ?? ''])) });
-// Simpan info site yang diedit pembuat dokumen
-const saveSite = () => siteForm.put(`/documents/${props.doc.id}/site`, { preserveScroll: true });
+// Info site: lihat dulu, ubah lewat tombol Ubah, dan simpan setelah dikonfirmasi
+const editSite = ref(false);
+const confirmSite = ref(false);
+const cancelSite = () => { siteForm.reset(); siteForm.clearErrors(); editSite.value = false; };
+const saveSite = () => { confirmSite.value = false; siteForm.put(`/documents/${props.doc.id}/site`, { preserveScroll: true, onSuccess: () => (editSite.value = false) }); };
 // Lihat langsung di tab baru hanya untuk PDF dan gambar; Excel/Word cukup diunduh.
 const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
 // Hanya versi berkas yang berlaku; versi lama ada di older()
@@ -138,114 +154,141 @@ const logDetail = (l) => (['APPROVE', 'REJECT', 'RESUBMIT', 'CREATE_DOC', 'UPDAT
 const filled = (a) => a.filter((x) => x.title?.trim() || x.value?.trim()); // baris kosong dibuang
 // Simpan data; baris tambahan yang kosong dibuang dulu
 const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) } }))
-  .put(`/documents/${props.doc.id}/data`, { preserveScroll: true });
+  .put(`/documents/${props.doc.id}/data`, { preserveScroll: true, onError: () => nextTick(() => document.querySelector('#ubah .err')?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }); // geser ke kolom yang salah
 </script>
 
 <template>
   <!-- Kepala dokumen -->
-  <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
-    <div>
+  <button type="button" class="btn-ghost mb-4 rounded-lg !px-4 !py-2 print:hidden" @click="back"><ArrowLeft class="h-4 w-4" />Kembali ke {{ backTo.label }}</button>
+  <div class="mb-6">
+    <!-- nomor dokumen dan tombol aksi satu baris -->
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="font-mono text-2xl font-medium">{{ doc.document_no }}<span v-if="doc.histories.some((h) => h.action === 'RESUBMIT')" class="ml-2 text-mute print:hidden">(rev)</span></h1>
+        <h1 class="font-mono text-2xl font-bold">{{ doc.document_no }}<span v-if="doc.histories.some((h) => h.action === 'RESUBMIT')" class="ml-2 text-mute print:hidden">(rev)</span></h1>
         <StatusBadge :status="doc.status" />
       </div>
-      <p class="mt-1 text-sm text-mute">{{ siteData.site_name }}, {{ doc.permit?.permit_desc }}, {{ doc.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn-ghost rounded-lg" @click="historyOpen = true"><History class="h-4 w-4" />Riwayat</button>
+        <template v-if="!gated">
+          <!-- Hapus draft: hanya muncul untuk pembuat selagi status Draft -->
+          <button v-if="has('delete')" class="btn-ghost rounded-lg !text-brand-dark" @click="modal = 'delete'"><Trash2 class="h-4 w-4" />Hapus draft</button>
+          <button v-if="has('reject')" class="btn-ghost rounded-lg !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'"><X class="h-4 w-4" />Tolak</button>
+          <button v-if="has('approve')" class="btn rounded-lg bg-emerald-600 text-white hover:bg-emerald-700" @click="modal = 'approve'"><Check class="h-4 w-4" />Setujui</button>
+          <button v-if="has('submit')" class="btn-brand rounded-lg" @click="modal = 'submit'"><Send class="h-4 w-4" />{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
+        <!-- Budget: Kirim baru aktif setelah Summary Review diunggah -->
+        <button v-else-if="needSummary" class="btn-brand cursor-not-allowed rounded-lg opacity-40" disabled title="Unggah Summary Review (PDF) dulu"><Send class="h-4 w-4" />Kirim</button>
+        </template>
+      </div>
     </div>
-    <div class="flex gap-2">
-      <button class="btn-ghost" @click="historyOpen = true">Riwayat</button>
-      <template v-if="!gated">
-        <!-- Hapus draft: hanya muncul untuk pembuat selagi status Draft -->
-        <button v-if="has('delete')" class="btn-ghost mr-3 !text-brand-dark" @click="modal = 'delete'"><Trash2 class="h-4 w-4" />Hapus draft</button>
-        <button v-if="has('reject')" class="btn-ghost !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'">Tolak</button>
-        <button v-if="has('approve')" class="btn-primary" @click="modal = 'approve'">Setujui</button>
-        <button v-if="has('submit')" class="btn-brand" @click="modal = 'submit'">{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
-      </template>
-    </div>
+    <p class="mt-1 text-sm text-mute">{{ siteData.site_name }}, {{ doc.permit?.permit_desc }}, {{ doc.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
   </div>
 
-  <div v-if="errors.action" role="alert" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-dark">{{ errors.action }}</div>
-  <div v-if="rejection" class="mb-4 rounded border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
+  <!-- petunjuk: kenapa tombol Kirim belum ada -->
+  <div v-if="needSummary" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <span><b>Tombol Kirim belum aktif.</b> Cetak Pre-IRR, paraf, lalu unggah hasilnya sebagai <b>Summary Review (PDF)</b>. Setelah terunggah, tombol Kirim muncul.</span>
+    <button type="button" class="btn-ghost rounded-lg !border-amber-400 !bg-white !py-1.5" @click="toSummary"><Upload class="h-4 w-4" />Ke bagian Summary Review</button>
+  </div>
+
+  <div v-if="errors.action" role="alert" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">{{ errors.action }}</div>
+  <div v-if="rejection" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
     <div class="font-medium text-brand-dark">Ditolak di {{ stage(rejection.stage) }} oleh {{ rejection.user?.name }}</div>
     <div class="mt-0.5">{{ rejection.reason }}</div>
   </div>
 
-  <div v-if="revisionNote" class="mb-4 rounded border border-line bg-paper px-4 py-3 text-sm">
+  <div v-if="revisionNote" class="mb-4 rounded-md border border-line bg-paper px-4 py-3 text-sm">
     <div class="font-medium">Catatan revisi dari {{ revisionNote.user?.name }} <span class="font-normal text-mute">{{ fmt(revisionNote.acted_at) }}</span></div>
     <div class="mt-0.5 whitespace-pre-line break-words">{{ revisionNote.reason }}</div>
   </div>
 
   <div class="space-y-6">
     <div class="space-y-6">
-      <!-- Informasi site (BR) -->
-      <section v-if="has('upload')" class="card p-6">
-        <h2 class="card-title">Informasi site</h2>
-        <p class="mb-3 text-sm text-mute">Terisi dari hot pipeline. Ubah bila data di lapangan berbeda.</p>
-        <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="saveSite">
-          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' ? 'sm:col-span-2' : ''">
-            <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>
-            <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" class="field" />
-            <p v-if="siteForm.errors[`site_info.${k}`]" class="text-sm text-brand-dark">{{ siteForm.errors[`site_info.${k}`] }}</p>
+      <!-- Informasi site (BR): lihat dulu, ubah lewat tombol -->
+      <section v-if="has('upload')" id="ubah" class="scroll-mt-4 rounded-md border border-line bg-white p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="card-title !mb-0">Informasi site</h2>
+            <p class="text-sm text-mute">Terisi dari hot pipeline. Tekan <b>Ubah</b> kalau data di lapangan berbeda.</p>
           </div>
-          <div class="sm:col-span-2"><button :disabled="siteForm.processing" class="btn-primary">Simpan informasi site</button></div>
+          <button v-if="!editSite" type="button" class="btn-ghost rounded-lg" @click="editSite = true"><Pencil class="h-4 w-4" />Ubah</button>
+        </div>
+        <dl v-if="!editSite" class="mt-4 grid gap-x-6 gap-y-3 rounded-md bg-paper p-4 sm:grid-cols-2">
+          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words text-sm font-medium">{{ show(siteData[k]) }}</dd></div>
+        </dl>
+        <form v-else class="mt-4 grid gap-3 rounded-md border border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2" @submit.prevent="confirmSite = true">
+          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'">
+            <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>
+            <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" min="0" class="field" />
+            <p v-if="siteForm.errors[`site_info.${k}`]" class="err">{{ siteForm.errors[`site_info.${k}`] }}</p>
+          </div>
+          <div class="flex justify-end gap-2 sm:col-span-2">
+            <button type="button" class="btn-ghost rounded-lg" :disabled="siteForm.processing" @click="cancelSite">Batal</button>
+            <button :disabled="siteForm.processing" class="btn-brand rounded-lg"><LoaderCircle v-if="siteForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan perubahan</button>
+          </div>
         </form>
       </section>
 
       <!-- Gerbang tinjau: P&L dan berkas baru tampil setelah Tinjau -->
-      <section v-if="gated" class="card p-6 text-center">
+      <section v-if="gated" class="rounded-md border border-line bg-white p-6 text-center">
         <h2 class="card-title">Dokumen menunggu tinjauan Anda</h2>
-        <p class="mb-4 text-sm text-mute">Lembar P&amp;L dan berkas pendukung tampil setelah Anda menekan Tinjau. Tombol Tolak dan Setujui muncul sesudahnya.</p>
+        <p class="mb-4 text-sm text-mute">Lembar P&amp;L dan berkas pendukung tampil setelah Anda menekan Tinjau. Tombol Kirim, Tolak, atau Setujui juga baru muncul sesudahnya.</p>
         <div class="flex justify-center gap-2">
-          <button class="btn-primary" @click="reviewed = true">Tinjau</button>
+          <button class="btn-brand rounded-lg" @click="reviewed = true"><Eye class="h-4 w-4" />Tinjau dokumen</button>
         </div>
       </section>
 
       <!-- Lembar P&L -->
-      <section v-if="!gated" class="card p-6">
+      <section v-if="!gated" class="rounded-md border border-line bg-white p-6">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-semibold">Lembar P&amp;L <span class="text-sm font-normal text-mute">Tanggal {{ pnlDate }}</span></h2>
-          <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
+          <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
         </div>
 
-        <form v-if="has('edit')" class="space-y-6" @submit.prevent="saveData">
-          <div class="grid gap-6 md:grid-cols-2">
-            <div class="space-y-4">
-              <h3 class="text-sm font-semibold">Technical Information</h3>
-              <RichText v-model="dataForm.technical.others" />
+        <form v-if="has('edit')" id="ubah" class="scroll-mt-4 space-y-5" @submit.prevent="saveData">
+          <div class="flex items-center gap-2 rounded-md bg-brand-soft px-4 py-2.5 text-sm text-brand-dark"><Pencil class="h-4 w-4 shrink-0" />Kamu sedang mengubah data. Kolom bertanda <span class="font-bold">*</span> wajib diisi.</div>
+          <div class="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
+            <div class="space-y-3">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-blue-800">Technical Information</h3>
+              <RichText v-model="dataForm.technical.others" placeholder="Tulis informasi teknis, misalnya lokasi, cakupan, perangkat, dan durasi kontrak." />
+              <p class="text-xs text-mute">Tips: ketik <b>-</b> lalu spasi untuk membuat daftar poin, atau <b>1.</b> lalu spasi untuk daftar bernomor.</p>
             </div>
-            <div class="space-y-4">
-              <h3 class="text-sm font-semibold">Financial Summary</h3>
-              <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-3">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-blue-800">Financial Summary</h3>
+              <div class="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <div v-for="[k, l] in finResult" :key="k"><label class="label !text-xs !text-mute" :for="`fr-${k}`">{{ l }} <span class="text-brand-dark">*</span></label>
-                  <RupiahInput v-if="k === 'npv'" v-model="dataForm.financial[k]" required /><input v-else :id="`fr-${k}`" v-model.number="dataForm.financial[k]" type="number" step="any" required class="field" /></div>
+                  <RupiahInput v-if="k === 'npv'" v-model="dataForm.financial[k]" /><DecimalInput v-else v-model="dataForm.financial[k]" />
+                  <p v-if="dataForm.errors[`financial.${k}`]" class="err">{{ dataForm.errors[`financial.${k}`] }}</p></div>
               </div>
               <DynamicRows v-model="dataForm.financial.extra" />
             </div>
           </div>
-          <div><span class="label">Notes</span>
+          <div class="min-w-0"><span class="label">Notes</span>
             <RichText v-if="has('paraf')" v-model="dataForm.footnote" />
-            <template v-else><div class="rich text-sm" v-html="doc.footnote || '-'"></div><p class="mt-1 text-xs text-mute">Hanya Budget yang bisa mengisi Notes.</p></template>
+            <template v-else><div class="rich rounded-md bg-paper px-4 py-3 text-sm" v-html="doc.footnote || '-'"></div><p class="mt-1 text-xs text-mute">Hanya Budget yang bisa mengisi Notes.</p></template>
           </div>
-          <p v-for="(m, k) in dataForm.errors" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
-          <button :disabled="dataForm.processing" class="btn-primary">Simpan data</button>
+          <p v-if="Object.keys(dataForm.errors).length" role="alert" class="rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">Data belum bisa disimpan. Periksa kolom yang diberi pesan merah di atas.</p>
+          <p v-for="(m, k) in dataForm.errors" v-show="!String(k).startsWith('financial.') || String(k).startsWith('financial.extra')" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
+          <div class="flex justify-end border-t border-line pt-4">
+            <button :disabled="dataForm.processing" class="btn-brand rounded-lg"><LoaderCircle v-if="dataForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan data</button>
+          </div>
         </form>
 
         <!-- Tampilan baca: meniru lembar P&L cetak -->
-        <div v-else class="overflow-hidden rounded border border-line">
+        <div v-else class="overflow-hidden rounded-md border border-line">
           <div class="grid md:grid-cols-[26fr_40fr_34fr] md:divide-x md:divide-line [&>*]:min-w-0">
             <div>
-              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Site Information</h3>
+              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Site Information</h3>
               <dl class="grid grid-cols-2 gap-x-3 gap-y-2 px-4 py-3 text-sm">
                 <div v-for="[l, v, wide] in siteRows" :key="l" :class="wide ? 'col-span-2' : ''"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words">{{ v }}</dd></div>
               </dl>
             </div>
             <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Technical Information</h3>
+              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Technical Information</h3>
               <div class="min-w-0 px-3 py-2">
                 <div class="rich break-words py-1" v-html="technicalView || '-'"></div>
               </div>
             </div>
             <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-paper px-4 py-2 text-sm font-semibold">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
+              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
               <div class="px-4 py-2 text-sm">
                 <div v-for="(x, i) in doc.financial_info?.extra || []" :key="`x${i}`" class="kv"><span>{{ x.title }}</span><span class="tabular-nums">{{ show(x.value) }}</span></div>
                 <p v-if="!doc.financial_info?.extra?.length" class="py-1 text-mute">-</p>
@@ -263,18 +306,18 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       </section>
 
       <!-- Pre-IRR dan Summary Review -->
-      <section v-if="has('paraf')" class="card p-6">
+      <section v-if="has('paraf')" id="summary-review" class="scroll-mt-4 rounded-md border border-line bg-white p-6">
         <h2 class="card-title">Summary Review dan Pre-IRR</h2>
         <ol class="space-y-4 text-sm">
-          <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.<div class="mt-2"><a :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost"><Printer class="h-4 w-4" />Cetak Pre-IRR</a></div></li>
-          <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><input type="file" accept="application/pdf" class="block w-full max-w-full truncate text-xs" @change="uploadParaf" /></div></li>
+          <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.<div class="mt-2"><a :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a></div></li>
+          <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><label class="btn-ghost cursor-pointer rounded-lg"><Upload class="h-4 w-4" />{{ parafFile ? 'Ganti Summary Review' : 'Pilih berkas PDF' }}<input type="file" accept="application/pdf" class="sr-only" @change="uploadParaf" /></label></div></li>
         </ol>
-        <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="btn-ghost ml-2 !px-3 !py-1">Lihat</a><a :href="`/attachments/${parafFile.id}/download`" class="btn-ghost ml-1 !px-3 !py-1">Unduh</a></p>
+        <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="icon-btn ml-2 hover:border-blue-600 hover:text-blue-600" title="Lihat" aria-label="Lihat Summary Review"><Eye class="h-4 w-4" /></a><a :href="`/attachments/${parafFile.id}/download`" class="icon-btn ml-1.5 hover:border-blue-600 hover:text-blue-600" title="Unduh" aria-label="Unduh Summary Review"><Download class="h-4 w-4" /></a></p>
         <p v-else class="mt-4 text-sm text-mute">Tombol Kirim muncul setelah Summary Review diunggah.</p>
       </section>
 
       <!-- Berkas -->
-      <section v-for="g in fileGroups" :key="g.key" class="card p-6">
+      <section v-for="g in fileGroups" :key="g.key" class="rounded-md border border-line bg-white p-6">
         <h2 class="card-title">{{ g.title }}</h2>
         <ul class="divide-y divide-line text-sm">
           <li v-for="a in g.files" :key="a.id" class="min-w-0 py-2">
@@ -283,8 +326,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
               <span class="order-3 col-span-2 pl-6 text-mute sm:order-none sm:col-span-1 sm:pl-0">{{ required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type }}<span v-if="a.uploader" class="block text-xs">oleh {{ a.uploader.name }}, {{ fmt(a.created_at) }}</span></span>
               <span class="hidden text-right tabular-nums text-mute sm:block">{{ kb(a.file_size) }}</span>
               <span class="flex justify-end gap-2">
-                <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="btn-ghost !px-3 !py-1"><Eye class="h-4 w-4" />Lihat</a>
-                <a :href="`/attachments/${a.id}/download`" class="btn-ghost !px-3 !py-1"><Download class="h-4 w-4" />Unduh</a>
+                <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Lihat" :aria-label="`Lihat ${a.original_name}`"><Eye class="h-4 w-4" /></a>
+                <a :href="`/attachments/${a.id}/download`" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Unduh" :aria-label="`Unduh ${a.original_name}`"><Download class="h-4 w-4" /></a>
               </span>
             </div>
             <details v-if="older(a).length" class="mt-1 pl-6 text-xs text-mute">
@@ -299,24 +342,24 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
         <div v-if="!isApprover && has('upload') && Object.keys(required).length" class="mt-4 border-t border-line pt-4 text-sm">
           <p class="mb-2 text-mute">Ganti berkas wajib (menjadi versi baru):</p>
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ label }}</span><input type="file" class="block w-full max-w-full truncate text-xs" @change="upload(type, $event)" /></div></div>
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ label }}</span><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input type="file" class="sr-only" @change="upload(type, $event)" /></label></div></div>
         </div>
         <!-- Ganti berkas untuk pemeriksa: bentuknya sama dengan "Ganti berkas wajib" milik BR -->
         <div v-if="!isApprover && currentFiles.some((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" class="mt-4 border-t border-line pt-4 text-sm">
           <p class="mb-2 text-mute">Ganti berkas (menjadi versi baru):</p>
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="a in currentFiles.filter((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" :key="a.id" class="min-w-0"><label class="label !text-xs !text-mute" :for="`ganti-${a.id}`">{{ required[a.file_type] || a.original_name }}</label><input :id="`ganti-${a.id}`" type="file" class="block w-full max-w-full truncate text-xs" @change="replaceFile(a, $event)" /></div></div>
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="a in currentFiles.filter((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" :key="a.id" class="min-w-0"><label class="label !text-xs !text-mute" :for="`ganti-${a.id}`">{{ required[a.file_type] || a.original_name }}</label><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input :id="`ganti-${a.id}`" type="file" class="sr-only" @change="replaceFile(a, $event)" /></label></div></div>
         </div>
         <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
-          <label class="label" for="extra">Tambah berkas pendukung (opsional)</label>
-          <input id="extra" type="file" multiple class="block w-full max-w-full truncate text-xs" @change="addExtra" />
+          <span class="label">Tambah berkas pendukung <span class="font-normal text-mute">(opsional)</span></span>
+          <label class="btn-ghost cursor-pointer rounded-lg"><Paperclip class="h-4 w-4" />Tambah berkas<input id="extra" type="file" multiple class="sr-only" @change="addExtra" /></label>
         </div>
       </section>
     </div>
 
     <!-- Rel samping -->
       <!-- Posisi dokumen: strip horizontal -->
-      <section class="card px-2 py-3 sm:px-4" aria-label="Document progress">
-        <ol class="flex">
+      <section class="overflow-x-auto rounded-md border border-line bg-white px-2 py-4 sm:px-4" aria-label="Document progress">
+        <ol class="flex min-w-[640px]">
           <li v-for="(s, i) in steps" :key="s.label" class="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center [overflow-wrap:anywhere]">
             <span v-if="i < steps.length - 1" class="absolute left-1/2 top-2.5 h-0.5 w-full" :class="i < current ? 'bg-ink' : 'bg-line'"></span>
             <span class="relative z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 text-xs"
@@ -332,12 +375,12 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       </section>
 
     <aside class="grid items-start gap-6 md:grid-cols-2">
-      <details v-if="doc.logs" class="card p-5 md:col-span-2">
+      <details v-if="doc.logs" class="rounded-md border border-line bg-white p-5 md:col-span-2">
         <summary class="cursor-pointer text-base font-semibold">Jejak aktivitas <span class="text-sm font-normal text-mute">({{ doc.logs.length }})</span></summary>
         <p class="mt-2 text-sm text-mute">Catatan otomatis semua yang terjadi pada dokumen ini, termasuk berkas yang diunggah, dilihat, dan dicetak. Dipakai bila perlu menelusuri siapa melakukan apa dan kapan. Keputusan setuju dan tolak ada di Riwayat keputusan.</p>
-        <div class="mt-3 max-h-96 overflow-y-auto rounded border border-line">
+        <div class="mt-3 max-h-96 overflow-y-auto rounded-md border border-line">
           <table class="w-full text-left text-sm">
-            <thead class="sticky top-0 bg-paper text-mute"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Oleh</th><th class="px-3 py-2">Kegiatan</th></tr></thead>
+            <thead class="sticky top-0 bg-blue-100 text-xs uppercase tracking-wider text-blue-800"><tr><th class="px-3 py-2.5">Waktu</th><th class="px-3 py-2.5">Oleh</th><th class="px-3 py-2.5">Kegiatan</th></tr></thead>
             <tbody class="divide-y divide-line">
               <tr v-for="l in doc.logs" :key="l.id" class="align-top">
                 <td class="whitespace-nowrap px-3 py-2 text-mute">{{ fmt(l.created_at) }}</td>
@@ -353,18 +396,18 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
 
   <!-- Modal riwayat keputusan -->
   <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false" @keydown.esc="historyOpen = false">
-    <div class="card w-full max-w-3xl p-6" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
-      <div class="mb-3 flex items-center justify-between"><h3 class="text-base font-semibold">Riwayat keputusan</h3><button type="button" class="btn-ghost !px-3 !py-1" @click="historyOpen = false">Tutup</button></div>
+    <div class="w-full max-w-3xl rounded-lg bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
+      <div class="mb-4 flex items-center justify-between"><h3 class="flex items-center gap-2 text-lg font-semibold"><History class="h-5 w-5 text-brand" />Riwayat keputusan</h3><button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="historyOpen = false"><X class="h-4 w-4" /></button></div>
       <p v-if="!doc.histories.length" class="text-sm text-mute">Belum ada keputusan.</p>
-      <div v-else class="max-h-[60vh] overflow-auto rounded border border-line">
+      <div v-else class="max-h-[60vh] overflow-auto rounded-md border border-line">
         <table class="w-full text-left text-sm">
-          <thead class="sticky top-0 bg-paper text-mute"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Oleh</th><th class="px-3 py-2">Tahap</th><th class="px-3 py-2">Keputusan</th><th class="px-3 py-2">Alasan / catatan</th></tr></thead>
+          <thead class="sticky top-0 bg-blue-100 text-xs uppercase tracking-wider text-blue-800"><tr><th class="px-3 py-2.5">Waktu</th><th class="px-3 py-2.5">Oleh</th><th class="px-3 py-2.5">Tahap</th><th class="px-3 py-2">Keputusan</th><th class="px-3 py-2">Alasan / catatan</th></tr></thead>
           <tbody class="divide-y divide-line">
             <tr v-for="h in doc.histories" :key="h.id" class="align-top">
-              <td class="whitespace-nowrap px-3 py-2 text-mute">{{ fmt(h.acted_at) }}</td>
+              <td class="whitespace-nowrap px-3 py-2.5 text-mute">{{ fmt(h.acted_at) }}</td>
               <td class="px-3 py-2">{{ h.user?.name }}</td>
               <td class="px-3 py-2">{{ stage(h.stage) }}</td>
-              <td class="px-3 py-2 font-medium" :class="h.action === 'REJECT' ? 'text-brand-dark' : ''">{{ { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' }[h.action] }}</td>
+              <td class="px-3 py-2"><span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="{ REJECT: 'bg-brand-soft text-brand-dark', APPROVE: 'bg-emerald-50 text-emerald-800' }[h.action] || 'bg-slate-100 text-slate-700'">{{ { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' }[h.action] }}</span></td>
               <td class="px-3 py-2">{{ h.reason || '-' }}</td>
             </tr>
           </tbody>
@@ -388,10 +431,11 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         </div>
         <p v-if="errors.action" role="alert" class="mt-3 rounded border border-brand/40 bg-brand-soft px-3 py-2 text-sm text-brand-dark">{{ errors.action }}</p>
         <div class="mt-5 flex justify-center gap-3">
-          <button type="button" class="btn-ghost min-w-28" @click="modal = null">Batal</button>
-          <button :disabled="busy" :class="confirms.cls" class="min-w-28">{{ confirms.btn }}</button>
+          <button type="button" class="btn-ghost min-w-28 rounded-lg" :disabled="busy" @click="modal = null">Batal</button>
+          <button :disabled="busy" :class="confirms.cls" class="min-w-28 rounded-lg"><LoaderCircle v-if="busy" class="h-4 w-4 animate-spin" />{{ busy ? 'Memproses…' : confirms.btn }}</button>
         </div>
       </form>
     </div>
   </Transition>
+  <ConfirmDelete v-if="confirmSite" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Save" :name="siteData.site_name || doc.document_no" note="akan memakai data yang kamu ubah." @yes="saveSite" @no="confirmSite = false" />
 </template>
