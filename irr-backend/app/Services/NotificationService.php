@@ -25,19 +25,21 @@ class NotificationService
             ->all();
     }
 
-    /** Kirim email ke tiap penerima, CC dari approval matrix, dengan tautan ke dokumen. */
-    public function send(IrrDocument $doc, array $to, string $subject, string $what): void
+    /** Kirim email ke tiap penerima, CC dari approval matrix, dengan tautan ke dokumen. True kalau ada yang terkirim (atau tidak ada penerima). */
+    public function send(IrrDocument $doc, array $to, string $subject, string $what): bool
     {
         $to = array_values(array_unique(array_filter($to)));
         if (! $to) {
-            return;
+            return true;
         }
+        $ok = false;
 
         $cc = array_values(array_diff($this->emails($doc, 'CC'), $to));
 
         foreach ($to as $email) {
             $html = $this->body($doc, $what, User::where('email', $email)->value('nik')); // tautan khusus penerima
             if ($this->post($email, $cc, $subject, $html)) {
+                $ok = true;
                 AuditLogService::record(
                     'EMAIL_NOTIFICATION',
                     "Email ke {$email}: {$subject}",
@@ -47,6 +49,8 @@ class NotificationService
                 );
             }
         }
+
+        return $ok;
     }
 
     // Render isi email dari template Blade
@@ -89,7 +93,8 @@ class NotificationService
             $res = Http::withBasicAuth((string) $config['user'], (string) $config['pass'])
                 ->withUserAgent('PostmanRuntime/7.32.3')
                 ->withOptions(['allow_redirects' => ['max' => 10, 'strict' => true]]) // POST tetap POST saat redirect
-                ->timeout(30)
+                ->connectTimeout(3) // API tidak terjangkau (mis. tanpa VPN): gagal dalam 3 detik
+                ->timeout(15)
                 ->acceptJson()
                 ->asJson()
                 ->post($endpoint, [
