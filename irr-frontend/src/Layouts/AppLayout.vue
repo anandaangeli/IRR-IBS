@@ -12,7 +12,7 @@ const initials = computed(() => user.value.name.split(' ').map((w) => w[0]).slic
 // Menu per peran: [judul grup, [label, alamat, ikon]]
 const menu = computed(() => (user.value.role === 'ADMIN'
   ? [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Laporan', '/reports', 'laporan']]],
-     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Pengguna', '/admin/users', 'pengguna']]]]
+     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Pengguna', '/admin/users', 'pengguna'], ['Riwayat dokumen', '/admin/history', 'riwayat']]]]
   : [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Antrean saya', '/inbox', 'antrean'], ['Dokumen IRR', '/documents', 'dokumen']]]]));
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
