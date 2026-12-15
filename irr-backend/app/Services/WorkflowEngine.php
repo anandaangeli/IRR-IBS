@@ -271,14 +271,16 @@ class WorkflowEngine
     {
         $actor = request()->user()?->email;
         // Setelah commit: API email yang lambat tidak boleh menahan kunci baris dan menunda status baru.
-        DB::afterCommit(function () use ($d, $to, $what, $infoActor, $actor) {
+        $send = function () use ($d, $to, $what, $infoActor, $actor) {
             $subject = "[IRR] {$d->document_no} - {$what}";
-            $this->mail->send($d, $to, $subject, "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
-            // Pelaku langkah ini juga dapat email konfirmasi (kecuali sudah jadi penerima)
-            if ($infoActor && $actor && ! in_array($actor, $to)) {
+            $sent = $this->mail->send($d, $to, $subject, "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
+            // Pelaku langkah ini juga dapat email konfirmasi (kecuali sudah jadi penerima, atau API email sedang tidak bisa dihubungi)
+            if ($sent && $infoActor && $actor && ! in_array($actor, $to)) {
                 $this->mail->send($d, [$actor], $subject, "Anda telah memproses dokumen {$d->document_no}: {$what}.");
             }
-        });
+        };
+        // Dikirim setelah halaman selesai dimuat, jadi pengguna tidak menunggu email
+        DB::afterCommit(fn () => app()->runningInConsole() ? $send() : dispatch($send)->afterResponse());
     }
 
     // Jalankan perubahan dalam transaksi dan kunci barisnya agar dua user tidak mengubah bersamaan
