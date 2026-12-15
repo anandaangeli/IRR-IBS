@@ -1,5 +1,5 @@
 <script setup>
-import { Trash2 } from 'lucide-vue-next';
+import { LoaderCircle, Trash2 } from 'lucide-vue-next';
 
 // Popup konfirmasi sebelum hapus (judul, tombol, dan ikon bisa diganti)
 defineProps({
@@ -8,6 +8,7 @@ defineProps({
   title: { type: String, default: 'Yakin mau hapus?' },
   yes: { type: String, default: 'Ya, hapus' },
   icon: { type: [Object, Function], default: () => Trash2 },
+  busy: Boolean, // true = sedang diproses, tombol dikunci
 });
 defineEmits(['yes', 'no']);
 </script>
@@ -20,8 +21,8 @@ defineEmits(['yes', 'no']);
         <h3 class="mt-3 font-semibold">{{ title }}</h3>
         <p class="mt-1 break-words text-sm text-mute"><b class="text-ink">{{ name }}</b> {{ note }}</p>
         <div class="mt-5 grid grid-cols-2 gap-2">
-          <button type="button" class="btn-ghost rounded-lg" autofocus @click="$emit('no')">Batal</button>
-          <button type="button" class="btn-brand rounded-lg" @click="$emit('yes')">{{ yes }}</button>
+          <button type="button" class="btn-ghost rounded-lg" autofocus :disabled="busy" @click="$emit('no')">Batal</button>
+          <button type="button" class="btn-brand rounded-lg" :disabled="busy" @click="$emit('yes')"><LoaderCircle v-if="busy" class="h-4 w-4 animate-spin" />{{ busy ? 'Memproses…' : yes }}</button>
         </div>
       </div>
     </div>

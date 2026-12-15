@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Verifikasi tanda tangan {{ $doc->document_no }}</title>
     <link rel="icon" href="/ibs-logo.png">
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; }
-        body { margin: 0; padding: 24px 16px; background: #eef0f3; color: #1f2937; font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 14px; }
-        .card { max-width: 440px; margin: 0 auto; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 24px rgba(15, 23, 42, .12); }
-        .head { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: #566474; color: #fff; }
+        body { margin: 0; padding: 24px 16px; background: #F3F4F6; color: #1D2229; font-family: "Public Sans", "Segoe UI", Arial, sans-serif; font-size: 14px; }
+        .card { max-width: 440px; margin: 0 auto; background: #fff; border: 1px solid #DCDFE4; border-radius: 20px; overflow: hidden; box-shadow: 0 12px 32px -8px rgba(29, 34, 41, .08); }
+        .head { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: #D9232D; color: #fff; }
         .head img { width: 46px; height: 46px; padding: 5px; border-radius: 10px; background: #fff; }
         .head b { display: block; font-size: 15px; }
         .head span { font-size: 12px; opacity: .85; }

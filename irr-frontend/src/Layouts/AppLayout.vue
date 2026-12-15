@@ -1,7 +1,7 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronRight } from 'lucide-vue-next';
+import { ChevronRight, LoaderCircle } from 'lucide-vue-next';
 import NavIcon from '../Components/NavIcon.vue';
 
 const page = usePage();
@@ -16,6 +16,32 @@ const menu = computed(() => (user.value.role === 'ADMIN'
   : [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Antrean saya', '/inbox', 'antrean'], ['Dokumen IRR', '/documents', 'dokumen']]]]));
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
+
+// Layar loading di tengah: muncul langsung saat pindah halaman, simpan, atau hapus,
+// minimal tampil 0,5 detik supaya jelas, dan mengunci semua klik selama proses
+const busy = ref('');
+let shownAt = 0;
+let cur = location.pathname + location.search; // halaman yang sedang dibuka
+sessionStorage.removeItem('prevPath'); // dibuka langsung/dimuat ulang: belum ada halaman sebelumnya
+let timer;
+const off = [];
+onMounted(() => {
+  off.push(router.on('start', (e) => {
+    clearTimeout(timer);
+    document.activeElement?.blur(); // tombol yang sedang fokus tidak bisa ditekan Enter lagi
+    shownAt = Date.now();
+    busy.value = e.detail.visit.method === 'get' ? 'Membuka halaman…' : 'Memproses, mohon tunggu…';
+  }));
+  // Simpan halaman sebelumnya, dipakai tombol Kembali di detail dokumen
+  off.push(router.on('navigate', (e) => {
+    const u = e.detail.page.url;
+    if (u !== cur) { sessionStorage.setItem('prevPath', cur); cur = u; }
+  }));
+  off.push(router.on('finish', () => {
+    timer = setTimeout(() => (busy.value = ''), Math.max(0, 500 - (Date.now() - shownAt)));
+  }));
+});
+onUnmounted(() => off.forEach((f) => f()));
 
 const active = (href) => page.url.split('?')[0].startsWith(href);
 // Breadcrumb [label, alamat]: grup > menu aktif > halaman di dalamnya; yang terakhir tidak bisa diklik
@@ -32,7 +58,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 
 <template>
   <!-- Layar lebar: tinggi pas layar, yang di-scroll cuma isi halaman -->
-  <div class="min-h-screen bg-paper lg:flex lg:h-screen lg:overflow-hidden">
+  <div class="relative min-h-screen bg-paper lg:flex lg:h-screen lg:overflow-clip">
     <!-- Sidebar (layar lebar) -->
     <aside class="hidden w-64 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
       <Link href="/dashboard" class="flex items-center gap-2.5">
@@ -40,7 +66,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
         <span class="leading-tight"><span class="block font-semibold">IRR</span><span class="block text-xs text-mute">Document Management</span></span>
       </Link>
 
-      <nav class="flex-1 space-y-5 overflow-y-auto" aria-label="Menu utama">
+      <nav class="flex-1 space-y-5 overflow-y-auto [scrollbar-color:#DCDFE4_transparent] [scrollbar-width:thin]" aria-label="Menu utama">
         <div v-for="[group, items] in menu" :key="group" class="space-y-1">
           <p class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-mute">{{ group }}</p>
           <Link v-for="[label, href, icon] in items" :key="href" :href="href" class="nav-item" :class="{ 'nav-active': active(href) }">
@@ -68,14 +94,14 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
     </aside>
 
     <!-- Panel isi -->
-    <div class="flex min-w-0 flex-1 flex-col bg-white lg:border-l lg:border-line">
+    <div class="flex min-h-screen min-w-0 flex-1 flex-col bg-white lg:min-h-0 lg:border-l lg:border-line">
       <!-- Menu atas (layar kecil) -->
       <header class="border-b border-line lg:hidden">
         <div class="flex items-center justify-between px-4 py-3">
           <Link href="/dashboard" class="flex items-center gap-2"><img src="/ibs-logo.png" alt="" class="h-7 w-7" /><span class="font-semibold">IRR</span></Link>
           <button class="flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-dark" @click="router.post('/logout')"><NavIcon name="keluar" class="h-4 w-4" />Keluar</button>
         </div>
-        <nav class="flex gap-4 overflow-x-auto px-4" aria-label="Menu utama">
+        <nav class="flex gap-4 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Menu utama">
           <Link v-for="[label, href] in allItems" :key="href" :href="href" class="-mb-px whitespace-nowrap border-b-2 py-2 text-sm font-medium"
             :class="active(href) ? 'border-brand text-ink' : 'border-transparent text-mute'">{{ label }}</Link>
         </nav>
@@ -97,6 +123,15 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
       </main>
     </div>
   </div>
+  <!-- layar loading: menutupi seluruh layar, klik tidak tembus -->
+  <Teleport to="body">
+    <div v-if="busy" class="fixed inset-0 z-[60] flex cursor-wait items-center justify-center bg-ink/40 backdrop-blur-sm" role="alertdialog" aria-busy="true" aria-live="assertive" aria-label="Sedang memuat" @keydown.prevent>
+      <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-10 py-8 shadow-2xl">
+        <LoaderCircle class="h-14 w-14 animate-spin text-brand" stroke-width="2.5" />
+        <p class="text-base font-semibold">{{ busy }}</p>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>

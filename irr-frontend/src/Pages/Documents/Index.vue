@@ -1,10 +1,11 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronRight, Plus } from 'lucide-vue-next';
+import { Plus } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import DocFilter from '../../Components/DocFilter.vue';
 import Pager from '../../Components/Pager.vue';
+import DocActions from '../../Components/DocActions.vue';
 
 defineOptions({ layout: AppLayout });
 defineProps({ docs: Object, filters: Object, years: Array });
@@ -30,22 +31,25 @@ const open = (d) => router.visit(`/documents/${d.id}`);
   </div>
 
   <div class="overflow-x-auto rounded-md border border-line bg-white">
-    <table class="w-full min-w-[720px] text-left text-[13px]">
+    <table class="w-full text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
-        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Dokumen</th><th class="w-28">Jenis</th><th class="w-40">Status</th><th class="w-32">Dibuat</th><th class="w-10"></th></tr>
+        <tr class="[&>th]:whitespace-nowrap [&>th]:px-3 md:[&>th]:px-4 [&>th]:py-3">
+          <th>Dokumen</th><th class="hidden md:table-cell">Produk</th><th class="hidden w-24 md:table-cell">Jenis</th><th class="md:w-40">Status</th><th class="hidden w-32 xl:table-cell">Dibuat</th><th class="text-right md:w-32">Aksi</th>
+        </tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="d in docs.data" :key="d.id" class="cursor-pointer [&>td]:px-4 [&>td]:py-2.5 hover:bg-paper" @click="open(d)">
+        <tr v-for="d in docs.data" :key="d.id" class="cursor-pointer [&>td]:px-3 md:[&>td]:px-4 [&>td]:py-3 hover:bg-paper" @click="open(d)">
           <td>
-            <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
+            <span class="font-mono font-medium">{{ d.document_no }}</span><span v-if="d.revised" class="text-mute"> (rev)</span>
             <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site?.site_name }}</p>
           </td>
-          <td>{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
+          <td class="hidden md:table-cell">{{ d.permit?.permit_desc || '-' }}</td>
+          <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
           <td><StatusBadge :status="d.status" /></td>
-          <td class="whitespace-nowrap text-mute">{{ date(d.created_at) }}</td>
-          <td class="text-mute"><ChevronRight class="h-4 w-4" /></td>
+          <td class="hidden whitespace-nowrap text-mute xl:table-cell">{{ date(d.created_at) }}</td>
+          <td class="text-right"><DocActions :doc="d" /></td>
         </tr>
-        <tr v-if="!docs.data.length"><td colspan="5" class="px-4 py-10 text-center text-mute">Tidak ada dokumen yang cocok.<template v-if="isBr"> Klik Buat IRR untuk memulai.</template></td></tr>
+        <tr v-if="!docs.data.length"><td colspan="6" class="px-4 py-10 text-center text-mute">Tidak ada dokumen yang cocok.<template v-if="isBr"> Klik Buat IRR untuk memulai.</template></td></tr>
       </tbody>
     </table>
   </div>

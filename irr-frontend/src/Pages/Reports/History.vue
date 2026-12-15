@@ -28,11 +28,11 @@ const fmt = (iso) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', mon
       <p class="mt-1 text-sm text-mute">Setiap pengiriman, persetujuan, dan penolakan beserta alasannya.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a :href="'/admin/history/zip' + query" class="btn-brand"><Download class="h-4 w-4" />Unduh ZIP + lampiran</a>
+      <a :href="'/admin/history/zip' + query" class="btn-brand rounded-lg"><Download class="h-4 w-4" />Unduh ZIP + lampiran</a>
     </div>
   </div>
 
-  <div class="mb-5 space-y-3 rounded-2xl bg-paper p-3">
+  <div class="mb-5 space-y-3 rounded-lg bg-paper p-3">
     <DocFilter :filters="filters" :permits="permits" with-type @search="apply" />
     <div class="flex flex-wrap items-center gap-3 text-sm text-mute">
       <label class="flex items-center gap-2">Dari <input v-model="from" type="date" class="field !w-44" @change="apply(filters)" /></label>
@@ -56,7 +56,7 @@ const fmt = (iso) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', mon
           </td>
           <td>{{ r.user }}</td>
           <td class="whitespace-nowrap">{{ r.stage }}</td>
-          <td class="whitespace-nowrap font-medium" :class="r.action === 'Ditolak' ? 'text-brand-dark' : ''">{{ r.action }}</td>
+          <td class="whitespace-nowrap"><span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="{ Ditolak: 'bg-brand-soft text-brand-dark', Disetujui: 'bg-emerald-50 text-emerald-800' }[r.action] || 'bg-slate-100 text-slate-700'">{{ r.action }}</span></td>
           <td>{{ r.reason || '-' }}</td>
         </tr>
         <tr v-if="!rows.data.length"><td colspan="6" class="px-4 py-12 text-center text-mute">Tidak ada riwayat yang cocok.</td></tr>

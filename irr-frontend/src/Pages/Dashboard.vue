@@ -52,19 +52,19 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
     </div>
 
     <div v-if="queue.length" class="overflow-x-auto">
-      <table class="w-full min-w-[720px] text-left text-[13px]">
+      <table class="w-full text-left text-[13px]">
         <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
-          <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Dokumen</th><th class="w-28">Produk</th><th class="w-28">Jenis</th><th class="w-36">Tanggal</th><th class="w-40">Status</th><th class="w-10"></th></tr>
+          <tr class="[&>th]:whitespace-nowrap [&>th]:px-3 md:[&>th]:px-4 [&>th]:py-2.5"><th>Dokumen</th><th class="hidden w-28 md:table-cell">Produk</th><th class="hidden w-28 md:table-cell">Jenis</th><th class="hidden w-36 md:table-cell">Tanggal</th><th class="md:w-40">Status</th><th class="w-10"></th></tr>
         </thead>
         <tbody class="divide-y divide-line">
-          <tr v-for="d in queue" :key="d.id" class="cursor-pointer [&>td]:px-4 [&>td]:py-2.5 hover:bg-paper" @click="router.visit(`/documents/${d.id}`)">
+          <tr v-for="d in queue" :key="d.id" class="cursor-pointer [&>td]:px-3 md:[&>td]:px-4 [&>td]:py-2.5 hover:bg-paper" @click="router.visit(`/documents/${d.id}`)">
             <td>
               <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
               <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site_name }}</p>
             </td>
-            <td class="font-medium">{{ product(d.document_no) }}</td>
-            <td>{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
-            <td class="whitespace-nowrap text-mute">{{ date(d.updated_at) }}</td>
+            <td class="hidden font-medium md:table-cell">{{ product(d.document_no) }}</td>
+            <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
+            <td class="hidden whitespace-nowrap text-mute md:table-cell">{{ date(d.updated_at) }}</td>
             <td><StatusBadge :status="d.status" /></td>
             <td class="text-mute"><ChevronRight class="h-4 w-4" /></td>
           </tr>

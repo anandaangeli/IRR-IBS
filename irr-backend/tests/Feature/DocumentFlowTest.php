@@ -34,6 +34,8 @@ class DocumentFlowTest extends TestCase
         $this->assertSame('DRAFT', IrrDocument::latest('id')->first()->status);
         $this->post('/documents', ['send' => 1] + $data)->assertSessionHas('success');
         $this->assertSame('VERIF_1', IrrDocument::latest('id')->first()->status);
+        // Tabel Dokumen IRR: draft boleh diubah dan dihapus, yang sudah dikirim tidak
+        $this->get('/documents')->assertInertia(fn ($p) => $p->where('docs.data.0.acts', ['edit' => false, 'delete' => false])->where('docs.data.1.acts', ['edit' => true, 'delete' => true]));
         // Draft boleh tanpa berkas, tapi tidak bisa dikirim sebelum lengkap
         $this->post('/documents', ['files' => []] + $data)->assertSessionHasNoErrors();
         $doc = IrrDocument::latest('id')->first();
