@@ -11,7 +11,7 @@ class IrrActivityLog extends Model
 
     protected $guarded = [];
 
-    // Nilai lama/baru disimpan sebagai JSON, otomatis jadi array
+    // Nilai lama/baru disimpan sebagai JSON, otomatis jadi array 
     protected $casts = ['old_values' => 'array', 'new_values' => 'array'];
 
     // Relasi ke dokumen induk

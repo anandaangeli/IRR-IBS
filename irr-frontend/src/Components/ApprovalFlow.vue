@@ -11,26 +11,27 @@ const deleting = ref(null);
 const current = computed(() => props.matrix.find((p) => p.permit_id === props.permitId));
 // Satu baris per orang; langkah tanpa orang tetap tampil
 const rows = computed(() => (current.value?.steps ?? []).flatMap((s, n) => (s.items.length
-  ? s.items.map((i) => ({ ...i, step: s.label, no: n + 1 }))
-  : [{ id: `kosong-${n}`, step: s.label, no: n + 1, empty: true }])));
+  ? s.items.map((i) => ({ ...i, step: s.label, level: s.level, langkah: s.langkah, no: n + 1 }))
+  : [{ id: `kosong-${n}`, step: s.label, level: s.level, langkah: s.langkah, no: n + 1, empty: true }])));
 const state = { upcoming: 'Belum berlaku', expired: 'Kedaluwarsa' };
 const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${i.valid_to || '…'}` : '-');
 </script>
 
 <template>
-  <p class="mb-3 text-sm text-mute">Dokumen diproses sesuai nomor urut. Jika satu langkah berisi lebih dari satu orang, salah satu cukup.</p>
+  <p class="mb-3 text-sm text-mute">Dokumen diproses sesuai nomor urut. Level menunjukkan jabatan, Langkah menunjukkan urutan giliran approval. Jika satu langkah berisi lebih dari satu orang, salah satu cukup.</p>
 
   <div class="overflow-x-auto rounded-md border border-line bg-white">
     <table class="w-full text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
         <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5">
-          <th class="w-14">No</th><th>Langkah</th><th>Nama</th><th>Email</th><th>Berlaku</th><th class="w-28 text-right">Aksi</th>
+          <th class="w-14">No</th><th>Level</th><th>Langkah</th><th>Nama</th><th>Email</th><th>Berlaku</th><th class="w-28 text-right">Aksi</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
         <tr v-for="r in rows" :key="r.id" class="[&>td]:px-4 [&>td]:py-2 hover:bg-paper" :class="r.state && r.state !== 'active' && 'text-mute'">
           <td><span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-paper text-xs font-medium">{{ r.no }}</span></td>
-          <td class="whitespace-nowrap font-medium">{{ r.step }}</td>
+          <td class="whitespace-nowrap font-medium">{{ r.level }}</td>
+          <td class="whitespace-nowrap">{{ r.langkah ?? '-' }}</td>
           <td v-if="r.empty" colspan="4" class="font-medium text-brand-dark">Belum ada orang</td>
           <template v-else>
             <td>{{ r.name }}</td>

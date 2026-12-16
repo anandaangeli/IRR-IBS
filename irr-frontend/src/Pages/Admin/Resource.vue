@@ -37,22 +37,21 @@ function open(row) {
 // Tambah orang ke produk yang sedang dipilih
 function addFor(id) { open(null); form.defaults({ ...blank(), permit_ids: [id] }).reset(); }
 
-// Approval matrix: Tipe + Level digabung jadi "Langkah", dan produk bisa lebih dari satu saat menambah
+// Approval matrix: Level dan Langkah diisi terpisah, dan produk bisa lebih dari satu saat menambah
 const isMatrix = computed(() => props.resource === 'approvals');
 const manyPermits = computed(() => isMatrix.value && editing.value === 'new');
 const permitOptions = computed(() => props.config.fields.find((f) => f.name === 'permit_id')?.options ?? []);
 const formFields = computed(() => (isMatrix.value
   ? props.config.fields.filter((f) => !['type', 'lvl_approval', ...(manyPermits.value ? ['permit_id'] : [])].includes(f.name))
   : [...props.config.fields].sort((a, b) => (a.name === 'is_active') - (b.name === 'is_active')))); // saklar Aktif paling bawah
-const langkahOptions = [
-  { v: 'CHECKER1|1', l: 'Checker 1' }, { v: 'CHECKER2|1', l: 'Checker 2' },
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ v: `APPROVAL|${n}`, l: `Approval tahap ${n}` })),
-  { v: 'CC|1', l: 'CC (hanya terima salinan email)' },
+// Level = jabatan orangnya (Checker 1 / Checker 2 / Approval); Langkah = urutan giliran, hanya dipakai Approval
+const levelOptions = [
+  { v: 'CHECKER1', l: 'Level 1 – Checker 1' }, { v: 'CHECKER2', l: 'Level 2 – Checker 2' },
+  { v: 'APPROVAL', l: 'Level 3 – Approval' }, { v: 'CC', l: 'CC (hanya terima salinan email)' },
 ];
-const langkah = computed({
-  get: () => (form.type ? `${form.type}|${form.lvl_approval || 1}` : ''),
-  set: (v) => { const [t, l] = v ? v.split('|') : ['', '']; form.type = t; form.lvl_approval = l ? Number(l) : ''; },
-});
+const pakaiLangkah = computed(() => form.type === 'APPROVAL');
+// Checker dan CC selalu langkah 1; Approval default langkah 1 kalau belum diisi
+watch(() => form.type, (t) => { if (isMatrix.value && (t !== 'APPROVAL' || !form.lvl_approval)) form.lvl_approval = 1; });
 
 // Judul bagian dan kolom yang lebar penuh, per halaman
 const bagian = {
@@ -136,11 +135,19 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
           </div>
           <p v-if="form.errors.permit_ids" class="err">{{ form.errors.permit_ids }}</p>
         </fieldset>
-        <div v-if="isMatrix" :class="manyPermits && 'sm:col-span-2'">
-          <label class="label" for="f-langkah">Langkah <span class="text-brand">*</span></label>
-          <select id="f-langkah" v-model="langkah" class="field"><option value="">Pilih</option><option v-for="o in langkahOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
-          <p v-if="form.errors.type || form.errors.lvl_approval" class="err">{{ form.errors.type || form.errors.lvl_approval }}</p>
-        </div>
+        <template v-if="isMatrix">
+          <div :class="!pakaiLangkah && 'sm:col-span-2'">
+            <label class="label" for="f-level">Level <span class="text-brand">*</span></label>
+            <select id="f-level" v-model="form.type" class="field"><option value="">Pilih</option><option v-for="o in levelOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
+            <p v-if="form.errors.type" class="err">{{ form.errors.type }}</p>
+          </div>
+          <div v-if="pakaiLangkah">
+            <label class="label" for="f-langkah">Langkah <span class="text-brand">*</span></label>
+            <input id="f-langkah" v-model="form.lvl_approval" type="number" min="1" class="field" />
+            <p class="mt-1 text-xs text-mute">Urutan giliran approval: 1 dulu, baru 2, dan seterusnya.</p>
+            <p v-if="form.errors.lvl_approval" class="err">{{ form.errors.lvl_approval }}</p>
+          </div>
+        </template>
         <template v-for="f in formFields" :key="f.name">
         <!-- judul bagian -->
         <p v-if="bagian[f.name]" class="border-t border-line pt-3 first:border-0 first:pt-0 text-[11px] font-semibold uppercase tracking-wider text-mute sm:col-span-2">{{ bagian[f.name] }}</p>
