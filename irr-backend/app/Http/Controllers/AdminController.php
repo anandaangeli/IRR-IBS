@@ -47,9 +47,9 @@ class AdminController extends Controller
             ],
             'approvals' => [
                 'model' => ApprovalConfig::class, 'title' => 'Approval matrix', 'search' => ['permit_id', 'nik', 'email_approval'], 'order' => 'permit_id',
-                'hint' => 'Tipe: CHECKER1, CHECKER2, APPROVAL (per level), atau CC. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
+                'hint' => 'Level = jabatan (1 Checker 1, 2 Checker 2, 3 Approval, atau CC). Langkah = urutan giliran approval. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
                 'fields' => [$f('permit_id', 'Permit', 'select', ['list' => 1, 'options' => MasterPermit::orderBy('permit_id')->pluck('permit_id')->all()]),
-                    $f('type', 'Tipe', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL', 'CC']]), $f('lvl_approval', 'Level', 'number', ['list' => 1]),
+                    $f('type', 'Level', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL', 'CC']]), $f('lvl_approval', 'Langkah', 'number', ['list' => 1]),
                     $f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111002']), $f('email_approval', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
                 'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL,CC', 'lvl_approval' => 'required|integer|min:1',
                     'nik' => 'required|exists:users,nik', 'email_approval' => 'required|email', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
@@ -136,15 +136,16 @@ class AdminController extends Controller
             ->get()->map(function ($p) use ($configs, $item) {
                 $all = $configs->get($p->permit_id, collect());
                 $steps = [];
-                $add = function (string $label, string $role, $rows) use (&$steps, $item) {
-                    $steps[] = ['label' => $label, 'role' => $role, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
+                // level = jabatan orang itu (Checker 1 / Checker 2 / Approval); langkah = urutan giliran approval (hanya Approval)
+                $add = function (string $label, string $role, $rows, string $level, ?int $langkah = null) use (&$steps, $item) {
+                    $steps[] = ['label' => $label, 'role' => $role, 'level' => $level, 'langkah' => $langkah, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
                 };
-                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'));
-                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'));
+                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'), 'Level 1 – Checker 1');
+                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'), 'Level 2 – Checker 2');
                 foreach ($all->where('type', 'APPROVAL')->groupBy('lvl_approval')->sortKeys() as $lvl => $rows) {
-                    $add("Approval level {$lvl}", 'Menyetujui dokumen; level berikutnya menunggu level ini selesai', $rows);
+                    $add("Approval langkah {$lvl}", 'Menyetujui dokumen; langkah berikutnya menunggu langkah ini selesai', $rows, 'Level 3 – Approval', (int) $lvl);
                 }
-                $add('CC', 'Hanya menerima salinan email, tidak menyetujui', $all->where('type', 'CC'));
+                $add('CC', 'Hanya menerima salinan email, tidak menyetujui', $all->where('type', 'CC'), 'CC');
 
                 return ['permit_id' => $p->permit_id, 'permit_desc' => $p->permit_desc, 'steps' => $steps];
             })->all();
