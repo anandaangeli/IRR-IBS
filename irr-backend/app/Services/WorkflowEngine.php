@@ -19,19 +19,18 @@ class WorkflowEngine
 {
     public function __construct(private DocumentNumberService $numbers, private NotificationService $mail) {}
 
-    // Buat dokumen baru berstatus DRAFT dan beri nomor otomatis; hanya peran INITIATOR
+    // Buat dokumen baru berstatus DRAFT tanpa nomor (nomor dibuat saat dikirim); hanya peran INITIATOR
     public function create(User $user, string $permitId, string $siteId, int $month, int $year, string $irrType = 'NEW'): IrrDocument
     {
         $this->requireRole($user, 'INITIATOR');
 
         return DB::transaction(function () use ($user, $permitId, $siteId, $month, $year, $irrType) {
-            $permit = MasterPermit::where('permit_id', $permitId)->where('is_active', true)->firstOrFail();
-            [$seq, $no] = $this->numbers->next($permit, $month, $year);
+            MasterPermit::where('permit_id', $permitId)->where('is_active', true)->firstOrFail();
             $doc = IrrDocument::create([
-                'document_no' => $no, 'permit_id' => $permitId, 'site_id' => $siteId, 'irr_type' => $irrType, 'month' => $month,
-                'year' => $year, 'sequence_no' => $seq, 'status' => 'DRAFT', 'created_by' => $user->id,
+                'permit_id' => $permitId, 'site_id' => $siteId, 'irr_type' => $irrType, 'month' => $month,
+                'year' => $year, 'status' => 'DRAFT', 'created_by' => $user->id,
             ]);
-            AuditLogService::record('CREATE_DOC', "Dokumen {$no} dibuat", $doc, null, $doc->toArray());
+            AuditLogService::record('CREATE_DOC', "Draft dokumen #{$doc->id} dibuat", $doc, null, $doc->toArray());
 
             return $doc;
         });
@@ -150,6 +149,11 @@ class WorkflowEngine
                 $this->requireRole($user, 'INITIATOR');
                 if ($user->id !== $d->created_by) {
                     throw new AuthorizationException('Hanya pembuat dokumen yang bisa mengirimnya.');
+                }
+                if (! $d->sequence_no) { // draft belum bernomor: nomor dibuat sekarang, bulan dan tahun ikut hari kirim
+                    $permit = MasterPermit::where('permit_id', $d->permit_id)->firstOrFail();
+                    [$seq, $no] = $this->numbers->next($permit, now()->month, now()->year);
+                    $d->update(['document_no' => $no, 'sequence_no' => $seq, 'month' => now()->month, 'year' => now()->year]);
                 }
                 $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', $note, ['rejected_from_stage' => null]);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2

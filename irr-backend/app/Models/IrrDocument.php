@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -13,6 +14,12 @@ class IrrDocument extends Model
     use SoftDeletes;
 
     protected $guarded = [];
+
+    // Draft belum punya nomor resmi; tampilkan penanda sementara
+    protected function documentNo(): Attribute
+    {
+        return Attribute::get(fn ($v, $a) => $v ?? 'Draft #'.($a['id'] ?? ''));
+    }
 
     protected $casts = ['technical_info' => 'array', 'financial_info' => 'array', 'site_info' => 'array'];
 

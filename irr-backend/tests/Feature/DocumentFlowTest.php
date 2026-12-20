@@ -28,7 +28,7 @@ class DocumentFlowTest extends TestCase
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
-        $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f()]];
+        $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]];
 
         $this->as('111001')->post('/documents', $data)->assertSessionHas('success');
         $this->assertSame('DRAFT', IrrDocument::latest('id')->first()->status);
@@ -42,6 +42,43 @@ class DocumentFlowTest extends TestCase
         $this->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action');
     }
 
+    // Renewal: Riwayat P&L dari IRR terakhir yang disetujui bisa dipakai ulang, disalin dengan nama renewal-
+    public function test_renewal_can_reuse_pnl_from_last_approved_irr(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $u = User::where('nik', '111001')->first();
+        $old = IrrDocument::create(['document_no' => 'IRR/IBC/01/2025/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 1, 'year' => 2025, 'sequence_no' => 1, 'status' => 'APPROVED', 'created_by' => User::where('nik', '111002')->value('id')]);
+        Storage::disk('local')->put('irr/old/pnl.pdf', 'x');
+        $pnl = $old->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'pnl.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
+        $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.document_no', 'IRR/IBC/01/2025/0001')->assertJsonPath('history.pnl.id', $pnl->id);
+        $this->get("/attachments/{$pnl->id}/view")->assertOk(); // pembuat dokumen boleh melihat P&L acuan
+        $newer = IrrDocument::create(['document_no' => 'IRR/IBC/01/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 1, 'year' => 2026, 'sequence_no' => 1, 'status' => 'APPROVED', 'created_by' => $u->id]);
+        $newer->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'n.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
+        $this->get("/attachments/{$pnl->id}/view")->assertForbidden(); // sudah ada IRR yang lebih baru: yang lama bukan acuan lagi
+        $newer->forceDelete();
+        $this->getJson('/documents/site-history?site_id=LAIN')->assertJsonPath('history', null);
+
+        $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
+        $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'RENEWAL', 'send' => 1, 'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]];
+        $this->post('/documents', $data)->assertSessionHasErrors('files.PNL_HISTORY'); // tanpa P&L dan tanpa pakai ulang
+        $this->post('/documents', ['reuse_pnl' => $pnl->id, 'irr_type' => 'NEW'] + $data)->assertSessionHasErrors('reuse_pnl'); // hanya Renewal
+        $this->post('/documents', ['reuse_pnl' => $pnl->id] + $data)->assertSessionHasNoErrors();
+        $new = IrrDocument::latest('id')->first();
+        $this->assertSame('VERIF_1', $new->status);
+        $this->assertSame('renewal-pnl.pdf', $new->attachments()->where('file_type', 'PNL_HISTORY')->value('original_name'));
+    }
+
+    // Berkas ZIP boleh diunggah, selain PDF, Office, dan gambar
+    public function test_zip_files_are_accepted(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $zip = UploadedFile::fake()->create('lampiran.zip', 10, 'application/zip');
+        $this->as('111001')->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'files' => ['ANTENNA_POLE' => $zip]])->assertSessionHasNoErrors();
+        $this->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'files' => ['ANTENNA_POLE' => UploadedFile::fake()->create('x.exe', 10)]])->assertSessionHasErrors('files.ANTENNA_POLE');
+    }
+
     public function test_br_creates_uploads_submits_and_checker_rejects_back(): void
     {
         Storage::fake('local');
@@ -51,16 +88,17 @@ class DocumentFlowTest extends TestCase
 
         $this->as('111003')->post('/documents', $base + ['files' => $files()])->assertForbidden(); // bukan BR
         $this->as('111001')->post('/documents', ['send' => 1, 'irr_type' => 'RENEWAL', 'files' => ['LAYOUT_BUILDING' => UploadedFile::fake()->create('b.pdf', 10)]] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.PNL_HISTORY']);
-        $this->post('/documents', ['send' => 1] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.LAYOUT_BUILDING'])
-            ->assertSessionDoesntHaveErrors(['files.ANTENNA_POLE', 'files.PNL_HISTORY']); // New: hanya dua berkas wajib
+        $this->post('/documents', ['send' => 1] + $base)->assertSessionHasErrors(['files.CUSTOMER_REVENUE', 'files.LAYOUT_BUILDING', 'files.ANTENNA_POLE'])
+            ->assertSessionDoesntHaveErrors(['files.PNL_HISTORY']); // New: tiga berkas wajib, tanpa Riwayat P&L
         $this->post('/documents', $base + ['files' => $files()])->assertRedirect();
         $doc = IrrDocument::first();
         $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->missing('doc.logs')); // log tidak terlihat oleh user biasa
-        $this->assertSame('IRR/IBC/07/2026/0001', $doc->document_no);
+        $this->assertNull($doc->sequence_no); // draft belum bernomor
         $this->assertCount(3, $doc->attachments);
 
         $this->post("/documents/{$doc->id}/submit")->assertSessionHasNoErrors();
         $this->assertSame('VERIF_1', $doc->refresh()->status);
+        $this->assertSame('IRR/IBC/07/2026/0001', $doc->document_no); // nomor dibuat saat dikirim
         $this->post("/documents/{$doc->id}/submit")->assertForbidden(); // BR tidak bisa submit lagi di Verif 1
 
         $this->as('111002')->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('actions', ['edit', 'submit', 'reject']));
@@ -77,17 +115,17 @@ class DocumentFlowTest extends TestCase
     }
 
     // Draft New tanpa salah satu berkas wajib tidak bisa dikirim
-    public function test_new_requires_two_files_before_submit(): void
+    public function test_new_requires_three_files_before_submit(): void
     {
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         $f = fn ($n) => UploadedFile::fake()->create($n, 10);
         $this->as('111001')->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW',
-            'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf')]])->assertSessionHasNoErrors();
+            'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf')]])->assertSessionHasNoErrors();
         $doc = IrrDocument::first();
         $doc->attachments()->where('file_type', 'LAYOUT_BUILDING')->delete();
 
-        $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('missing', ['LAYOUT_BUILDING'])->has('required', 2));
+        $this->get("/documents/{$doc->id}")->assertInertia(fn ($p) => $p->where('missing', ['LAYOUT_BUILDING'])->has('required', 3));
         $this->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action');
         $this->post("/documents/{$doc->id}/attachments", ['file_type' => 'LAYOUT_BUILDING', 'file' => $f('b2.pdf')]);
         $this->post("/documents/{$doc->id}/submit")->assertSessionHasNoErrors();
@@ -145,7 +183,7 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
             $this->as('111001')->post('/documents', ['permit_id' => 'CMP', 'site_id' => 'JKT001', 'irr_type' => $type, 'month' => 7, 'year' => 2026,
                 'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf'), 'PNL_HISTORY' => $f('d.pdf')]])->assertSessionHasNoErrors();
         }
-        $this->assertSame(['IRR/CMP/07/2026/0001', 'IRR/CMP/07/2026/0002'], IrrDocument::orderBy('id')->pluck('document_no')->all());
+        $this->assertSame([null, null], IrrDocument::orderBy('id')->pluck('sequence_no')->all()); // draft belum bernomor
         $this->get('/documents?type=RENEWAL')->assertInertia(fn ($p) => $p->has('docs.data', 1)->where('docs.data.0.irr_type', 'RENEWAL'));
         $this->get('/documents?type=NEW')->assertInertia(fn ($p) => $p->has('docs.data', 1)->where('docs.data.0.irr_type', 'NEW'));
         $this->get('/documents/create')->assertInertia(fn ($p) => $p->has('permits', 3));

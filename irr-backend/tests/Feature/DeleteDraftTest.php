@@ -20,7 +20,7 @@ class DeleteDraftTest extends TestCase
         return app(WorkflowEngine::class)->create($br, 'IBC', 'JKT001', 7, 2026);
     }
 
-    // Draft dihapus pembuatnya: hilang dari aplikasi, tetap ada di database, nomornya tidak dipakai ulang
+    // Draft dihapus pembuatnya: hilang dari aplikasi, tetap ada di database, draft tidak memakai nomor resmi
     public function test_creator_soft_deletes_draft_and_number_is_not_reused(): void
     {
         $this->seed(DatabaseSeeder::class);
@@ -34,7 +34,7 @@ class DeleteDraftTest extends TestCase
         $this->get('/documents')->assertInertia(fn ($p) => $p->has('docs.data', 0));
         // Pencarian per kolom
         $this->draft();
-        foreach (['by=no&q=0002' => 1, 'by=product&q=IBC' => 1, 'by=site&q=JKT001' => 1, 'by=no&q=JKT001' => 0, 'q=JKT001' => 1, 'by=aneh&q=0002' => 1] as $query => $count) {
+        foreach (['by=no&q=0002' => 0, 'by=product&q=IBC' => 1, 'by=site&q=JKT001' => 1, 'by=no&q=JKT001' => 0, 'q=JKT001' => 1, 'by=aneh&q=0002' => 0] as $query => $count) {
             $this->get("/documents?{$query}")->assertInertia(fn ($p) => $p->has('docs.data', $count));
         }
         IrrDocument::query()->whereNull('deleted_at')->forceDelete(); // hanya draft tambahan; yang soft delete tetap
@@ -42,7 +42,7 @@ class DeleteDraftTest extends TestCase
         $this->get('/documents?status=DELETED')->assertInertia(fn ($p) => $p->has('docs.data', 0)); // tidak lagi lewat Dokumen IRR
         $this->actingAs(User::where('nik', '111002')->first())->get('/trash')->assertInertia(fn ($p) => $p->has('docs.data', 1)->has('docs.data.0.creator.name')->has('docs.data.0.deleted_at')); // semua user bisa melihat
         $this->actingAs(User::where('nik', '111001')->first());
-        $this->assertStringEndsWith('/0002', $this->draft()->document_no);
+        $this->assertNull($this->draft()->sequence_no); // draft tidak memakai nomor resmi
     }
 
     // Orang lain, atau dokumen yang sudah dikirim, tidak boleh dihapus

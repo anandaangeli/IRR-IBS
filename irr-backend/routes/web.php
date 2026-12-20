@@ -22,8 +22,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/documents', [Doc::class, 'index']);
     Route::get('/trash', [AdminController::class, 'trash']); // semua user: lihat saja; kembalikan tetap khusus admin
     Route::get('/documents/create', [Doc::class, 'create']);
-    Route::get('/documents/preview-number', [Doc::class, 'previewNumber']);
     Route::get('/sites/search', [Doc::class, 'sites']);
+    Route::get('/documents/site-history', [Doc::class, 'siteHistory']);
     Route::post('/documents', [Doc::class, 'store']);
     Route::get('/documents/{document}', [Doc::class, 'show']);
     Route::delete('/documents/{document}', [Doc::class, 'destroy']); // hapus draft (soft delete)

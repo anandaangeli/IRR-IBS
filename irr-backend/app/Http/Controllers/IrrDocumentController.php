@@ -7,7 +7,6 @@ use App\Models\IrrDocument;
 use App\Models\MasterPermit;
 use App\Models\MasterSite;
 use App\Services\AuditLogService;
-use App\Services\DocumentNumberService;
 use App\Services\HotPipelineService;
 use Illuminate\Support\Facades\Auth;
 use App\Services\WorkflowEngine;
@@ -18,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Inertia\Inertia;
@@ -43,13 +43,13 @@ class IrrDocumentController extends Controller
     ];
 
     // Aturan unggah: jenis berkas yang diizinkan dan maksimal 10 MB
-    private const FILE_RULE = 'file|mimes:pdf,xls,xlsx,csv,doc,docx,jpg,jpeg,png,gif,webp|max:10240';
+    private const FILE_RULE = 'file|mimes:pdf,xls,xlsx,csv,doc,docx,jpg,jpeg,png,gif,webp,zip|max:10240';
 
     // Perpindahan status dokumen ditangani WorkflowEngine
     public function __construct(private WorkflowEngine $wf) {}
 
-    // Berkas wajib untuk New; Renewal mewajibkan semua jenis di REQUIRED
-    private const REQUIRED_NEW = ['CUSTOMER_REVENUE', 'LAYOUT_BUILDING'];
+    // Berkas wajib untuk New: tiga jenis pertama; Renewal mewajibkan semua jenis di REQUIRED
+    private const REQUIRED_NEW = ['CUSTOMER_REVENUE', 'LAYOUT_BUILDING', 'ANTENNA_POLE'];
 
     // Daftar berkas wajib sesuai jenis IRR
     private function requiredFor(?string $irrType): array
@@ -93,6 +93,21 @@ class IrrDocumentController extends Controller
     // Field wajib di kotak hasil Financial Summary. //
     private const FIN_REQUIRED = ['irr', 'npv', 'ebitda_margin', 'payback_year'];
 
+    // IRR terakhir yang sudah disetujui untuk site ini; acuan untuk Renewal
+    private function lastApproved(string $siteId): ?IrrDocument
+    {
+        return IrrDocument::where('site_id', $siteId)->where('status', 'APPROVED')->orderByDesc('year')->orderByDesc('sequence_no')->first();
+    }
+
+    // Riwayat Renewal: nomor dan berkas IRR terakhir site ini (hanya berkas yang bisa dipakai ulang: Riwayat P&L)
+    public function siteHistory(Request $r)
+    {
+        $d = $this->lastApproved((string) $r->query('site_id'));
+        $pnl = $d?->attachments()->where('file_type', 'PNL_HISTORY')->where('is_current', true)->first();
+
+        return ['history' => $d && $pnl ? ['document_no' => $d->document_no, 'year' => $d->year, 'pnl' => $pnl->only('id', 'original_name')] : null];
+    }
+
     // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
     public function store(Request $r, HotPipelineService $hot)
     {
@@ -104,11 +119,21 @@ class IrrDocumentController extends Controller
         ];
         // Draft boleh tanpa berkas; berkas wajib baru diminta kalau langsung dikirim
         foreach (self::REQUIRED as $type => $_) {
-            $rules["files.$type"] = ($r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]) ? 'required|' : 'nullable|').self::FILE_RULE;
+            $need = $r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]);
+            $rules["files.$type"] = ($need ? ($type === 'PNL_HISTORY' ? 'required_without:reuse_pnl|' : 'required|') : 'nullable|').self::FILE_RULE;
         }
+        $rules['reuse_pnl'] = 'nullable|integer'; // Renewal: pakai Riwayat P&L dari IRR terakhir
         $rules['extra'] = 'nullable|array|max:10';
         $rules['extra.*'] = self::FILE_RULE;
         $data = $r->validate($rules);
+
+        $reuse = null;
+        if ($r->filled('reuse_pnl')) {
+            $reuse = $data['irr_type'] === 'RENEWAL' ? $this->lastApproved($data['site_id'])?->attachments()->whereKey($data['reuse_pnl'])->where('file_type', 'PNL_HISTORY')->where('is_current', true)->first() : null;
+            if (! $reuse) {
+                throw ValidationException::withMessages(['reuse_pnl' => 'Riwayat P&L tidak bisa dipakai untuk site ini.']);
+            }
+        }
 
         // Cek site ke hot pipeline, simpan ke master jika belum ada
         $found = null;
@@ -123,13 +148,21 @@ class IrrDocumentController extends Controller
             }
         }
 
-        $doc = DB::transaction(function () use ($data, $r, $found) {
+        $doc = DB::transaction(function () use ($data, $r, $found, $reuse) {
             $master = MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []);
             $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
             $master = $master->only(self::SITE_FIELDS);
             $doc->update(['site_info' => array_merge($master, $data['site_info'] ?? [])]);
             foreach ($data['files'] ?? [] as $type => $file) {
                 $this->attach($doc, $type, $file);
+            }
+            if ($reuse && ! isset($data['files']['PNL_HISTORY'])) { // salin berkas lama, namanya diberi label renewal
+                $name = 'renewal-'.$reuse->original_name;
+                $path = "irr/{$doc->id}/".Str::random(40).'.'.pathinfo($reuse->file_path, PATHINFO_EXTENSION);
+                Storage::disk('local')->copy($reuse->file_path, $path);
+                $doc->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => $name, 'file_path' => $path,
+                    'file_size' => $reuse->file_size, 'mime_type' => $reuse->mime_type, 'uploaded_by' => $r->user()->id]);
+                AuditLogService::record('UPLOAD_FILE', "Salin {$name} dari {$reuse->document->document_no}", $doc, null, ['file' => $name, 'type' => 'PNL_HISTORY']);
             }
             foreach ($data['extra'] ?? [] as $file) {
                 $this->attach($doc, 'OTHER', $file);
@@ -142,7 +175,7 @@ class IrrDocumentController extends Controller
         // "Simpan & kirim": langsung ke Verifikasi 1; kalau gagal, dokumen tetap tersimpan sebagai draft
         if ($r->boolean('send')) {
             try {
-                $this->wf->submit($doc, $r->user());
+                $doc = $this->wf->submit($doc, $r->user());
             } catch (\DomainException $e) {
                 return $page->withErrors(['action' => $e->getMessage()]);
             }
@@ -150,7 +183,7 @@ class IrrDocumentController extends Controller
             return $page->with('success', "Dokumen {$doc->document_no} dibuat dan dikirim.");
         }
 
-        return $page->with('success', "Dokumen {$doc->document_no} disimpan sebagai draft.");
+        return $page->with('success', 'Dokumen disimpan sebagai draft. Nomor dibuat saat dikirim.');
     }
 
     // Halaman detail dokumen; hanya untuk user yang terlibat
@@ -370,7 +403,10 @@ class IrrDocumentController extends Controller
     /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
     public function view(IrrAttachment $attachment)
     {
-        abort_unless($attachment->document?->isInvolving(request()->user()), 403);
+        // Selain pihak terkait, pembuat dokumen boleh melihat Riwayat P&L dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
+        $doc = $attachment->document;
+        $ref = $doc && $attachment->file_type === 'PNL_HISTORY' && $attachment->is_current && request()->user()->role === 'INITIATOR' && $doc->id === $this->lastApproved($doc->site_id)?->id; // hanya IRR terakhir per site
+        abort_unless($ref || $attachment->document?->isInvolving(request()->user()), 403);
         AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 
         return Storage::disk('local')->response($attachment->file_path, $attachment->original_name, ['Content-Type' => $attachment->mime_type]);
@@ -384,14 +420,6 @@ class IrrDocumentController extends Controller
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 502);
         }
-    }
-
-    // Tampilkan contoh nomor dokumen sebelum dibuat
-    public function previewNumber(Request $r, DocumentNumberService $numbers)
-    {
-        $d = $r->validate(['permit_id' => 'required|exists:master_permits,permit_id', 'month' => 'required|integer|between:1,12', 'year' => 'required|integer']);
-
-        return ['document_no' => $numbers->next(MasterPermit::where('permit_id', $d['permit_id'])->first(), $d['month'], $d['year'])[1]];
     }
 
     // Simpan berkas ke storage dan catat di database

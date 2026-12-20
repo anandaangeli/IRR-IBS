@@ -1,6 +1,6 @@
 <script setup>
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, Paperclip, Pencil, Save, Send, Upload, X } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
@@ -9,19 +9,16 @@ defineOptions({ layout: AppLayout });
 // Form buat dokumen: pilih produk, cari site, unggah berkas
 const props = defineProps({ permits: Array, required: Object });
 
-const now = new Date();
-const month = now.getMonth() + 1; // bulan dan tahun otomatis (hanya untuk pratinjau nomor; server memakai tanggal sekarang)
-const year = now.getFullYear();
 // Data form yang dikirim ke server saat disimpan
-const form = useForm({ permit_id: '', site_id: '', site_info: {}, irr_type: 'NEW', extra: [], files: {} });
+const form = useForm({ permit_id: '', site_id: '', site_info: {}, irr_type: 'NEW', extra: [], files: {}, reuse_pnl: '' });
+const history = ref(null); // IRR terakhir site ini (khusus Renewal)
 watch(() => form.irr_type, (t) => {
-  // Ganti tipe IRR: pilihan site dikosongkan
-  site.value = null; form.site_id = ''; form.site_info = {}; sites.value = []; siteError.value = '';
+  // Ganti jenis IRR: site tetap, riwayat Renewal dimuat ulang
+  form.reuse_pnl = ''; loadHistory(t);
   if (t === 'RENEWAL') form.extra = []; // berkas tambahan tidak berlaku untuk Renewal
   form.files = Object.fromEntries(Object.entries(form.files).filter(([k]) => k in props.required[t])); // buang berkas yang kotaknya tidak tampil
 });
-// Contoh nomor dokumen, hasil pencarian site, dan site yang dipilih
-const preview = ref('');
+// Hasil pencarian site, dan site yang dipilih
 const siteQ = ref('');
 const sites = ref([]);
 const site = ref(null);
@@ -30,10 +27,6 @@ const siteError = ref(''); // pesan jika API hot pipeline gagal dihubungi
 // Ambil data JSON dari server tanpa pindah halaman
 const getJson = (url) => fetch(url, { headers: { Accept: 'application/json' } }).then((r) => r.json());
 
-// Pilih produk => tampilkan contoh nomor dokumen
-watch(() => form.permit_id, async () => {
-  preview.value = form.permit_id ? (await getJson(`/documents/preview-number?permit_id=${form.permit_id}&month=${month}&year=${year}`)).document_no : '';
-});
 // Daftar site muncul saat kolom diklik; diketik => disaring (jeda 250 ms)
 const listOpen = ref(false);
 const loading = ref(false);
@@ -52,7 +45,15 @@ watch(siteQ, () => { clearTimeout(t); listOpen.value = true; t = setTimeout(() =
 // Kolom info site: [kunci, label]
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
 // Pilih site dari hasil pencarian: isi form dengan datanya
-const pick = (s) => { site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; };
+// Renewal: ambil IRR terakhir site yang dipilih
+const loadHistory = async (type = form.irr_type) => {
+  history.value = null;
+  if (type === 'RENEWAL' && form.site_id) history.value = (await getJson(`/documents/site-history?site_id=${encodeURIComponent(form.site_id)}`)).history;
+};
+const pick = (s) => {
+  form.reuse_pnl = '';
+  site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; loadHistory();
+};
 // Info site bisa diubah lewat tombol Ubah; disimpan setelah dikonfirmasi
 const draft = ref(null); // salinan yang sedang diubah, null = hanya lihat
 const confirmEdit = ref(false);
@@ -66,7 +67,28 @@ const removing = ref(null); // nomor berkas yang mau dihapus
 // Simpan sebagai draft, atau simpan lalu langsung kirim (dikonfirmasi dulu)
 const sending = ref(false);
 const mode = ref(''); // tombol mana yang sedang diproses
-const save = (send) => { sending.value = false; mode.value = send ? 'send' : 'draft'; form.transform((d) => ({ ...d, send: send ? 1 : 0 })).post('/documents', { forceFormData: true }); };
+const save = (send) => {
+  sending.value = false; mode.value = send ? 'send' : 'draft'; done = true;
+  form.transform((d) => ({ ...d, send: send ? 1 : 0 })).post('/documents', { forceFormData: true, onError: () => (done = false) });
+};
+// Draft otomatis: saat pindah halaman atau tab ditutup, isian disimpan sebagai draft (butuh produk dan site)
+let done = false; // sudah disimpan atau sengaja dibatalkan
+const csrf = () => document.querySelector('meta[name=csrf-token]')?.content;
+function autoSave(unloading) {
+  if (done || !form.permit_id || !form.site_id) return;
+  done = true;
+  const fd = new FormData();
+  fd.append('_token', csrf()); fd.append('send', 0); if (form.reuse_pnl) fd.append('reuse_pnl', form.reuse_pnl);
+  ['permit_id', 'site_id', 'irr_type'].forEach((k) => fd.append(k, form[k]));
+  Object.entries(form.site_info).forEach(([k, v]) => fd.append(`site_info[${k}]`, v ?? ''));
+  const withFiles = (f) => { Object.entries(form.files).forEach(([k, v]) => f.append(`files[${k}]`, v)); form.extra.forEach((v) => f.append('extra[]', v)); return f; };
+  // Tab ditutup: sendBeacon dibatasi ±64 KB, jadi kalau berkas terlalu besar yang disimpan hanya isiannya
+  if (unloading) { if (!navigator.sendBeacon('/documents', withFiles(fd))) navigator.sendBeacon('/documents', fd); }
+  else fetch('/documents', { method: 'POST', body: withFiles(fd), headers: { Accept: 'application/json' } });
+}
+const onHide = () => autoSave(true);
+window.addEventListener('pagehide', onHide);
+onBeforeUnmount(() => { window.removeEventListener('pagehide', onHide); autoSave(false); });
 // Batal: tanya dulu kalau form sudah diisi
 const leaving = ref(false);
 const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/documents'));
@@ -88,21 +110,6 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
             <button v-for="[v, l] in [['NEW', 'New'], ['RENEWAL', 'Renewal']]" :key="v" type="button" class="rounded px-5 py-1.5 text-sm font-medium"
               :class="form.irr_type === v ? 'bg-brand text-white' : 'text-mute hover:text-ink'" :aria-pressed="form.irr_type === v" @click="form.irr_type = v">{{ l }}</button>
           </div>
-        </div>
-
-        <div>
-          <label class="label" for="permit">Produk <span class="text-brand">*</span></label>
-          <select id="permit" v-model="form.permit_id" class="field">
-            <option value="">Pilih produk</option>
-            <option v-for="p in permits" :key="p.permit_id" :value="p.permit_id">{{ p.permit_id }} - {{ p.permit_desc }}</option>
-          </select>
-          <p v-if="form.errors.permit_id" class="err">{{ form.errors.permit_id }}</p>
-        </div>
-
-        <div class="rounded-md bg-paper px-4 py-3 text-sm">
-          <span class="text-mute">Nomor dokumen (otomatis)</span>
-          <div class="font-mono text-base font-medium">{{ preview || '-' }}</div>
-          <div v-if="preview" class="text-xs text-mute">Nomor final ditetapkan saat disimpan.</div>
         </div>
 
         <div>
@@ -155,18 +162,36 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
             </div>
           </div>
         </div>
+
+        <div>
+          <label class="label" for="permit">Produk <span class="text-brand">*</span></label>
+          <select id="permit" v-model="form.permit_id" class="field">
+            <option value="">Pilih produk</option>
+            <option v-for="p in permits" :key="p.permit_id" :value="p.permit_id">{{ p.permit_id }} - {{ p.permit_desc }}</option>
+          </select>
+          <p v-if="form.errors.permit_id" class="err">{{ form.errors.permit_id }}</p>
+        </div>
+
+        <p class="rounded-md bg-paper px-4 py-3 text-sm text-mute">Nomor dokumen dibuat otomatis saat dokumen dikirim. Draft belum bernomor.</p>
       </section>
 
       <section class="min-w-0 space-y-4">
         <div class="space-y-3 rounded-md border border-line bg-white p-5">
           <h2 class="font-semibold">Berkas pendukung <span class="text-brand">*</span></h2>
-          <p class="text-xs text-mute">Wajib saat dikirim, boleh menyusul untuk draft. PDF, Excel, Word, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
+          <p class="text-xs text-mute">Wajib saat dikirim, boleh menyusul untuk draft. PDF, Excel, Word, ZIP, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
+          <!-- Renewal: IRR terakhir site ini, Riwayat P&L-nya boleh dipakai ulang -->
+          <div v-if="history" class="rounded-md border border-line bg-paper p-3 text-sm">
+            <p class="text-xs text-mute">IRR terakhir site ini</p>
+            <p class="font-mono font-medium">{{ history.document_no }} <a :href="`/attachments/${history.pnl.id}/view`" target="_blank" class="font-sans text-xs font-normal text-blue-600 hover:underline">Lihat P&amp;L</a></p>
+            <label class="mt-2 flex cursor-pointer items-start gap-2"><input v-model="form.reuse_pnl" type="checkbox" :true-value="history.pnl.id" false-value="" class="mt-0.5" />
+              <span>Pakai Riwayat P&amp;L dari IRR ini <span class="block break-all text-xs text-mute">{{ history.pnl.original_name }} (disalin dengan nama renewal-…)</span></span></label>
+          </div>
           <label v-for="(label, type) in required[form.irr_type]" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm hover:border-ink"
-            :class="form.files[type] ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line'" @dragover.prevent @drop.prevent="drop(type, $event)">
+            :class="form.files[type] || type === 'PNL_HISTORY' && form.reuse_pnl ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line'" @dragover.prevent @drop.prevent="drop(type, $event)">
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] ? Check : Upload" class="h-4 w-4" /></span>
             <span class="min-w-0">
               <span class="block font-medium">{{ label }} <span class="text-brand">*</span></span>
-              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name">{{ form.files[type]?.name || 'Seret berkas ke sini atau klik' }}</span>
+              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name">{{ form.files[type]?.name || (type === 'PNL_HISTORY' && form.reuse_pnl ? 'Memakai berkas dari IRR terakhir' : 'Seret berkas ke sini atau klik') }}</span>
               <span v-if="form.errors[`files.${type}`]" class="err block">{{ form.errors[`files.${type}`] }}</span>
             </span>
             <input type="file" class="sr-only" @change="setFile(type, $event.target.files[0])" />
@@ -197,5 +222,5 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
   <ConfirmDelete v-if="removing !== null" :name="form.extra[removing].name" note="akan dihapus dari daftar unggahan." @yes="form.extra.splice(removing, 1); removing = null" @no="removing = null" />
   <ConfirmDelete v-if="sending" title="Simpan dan kirim?" yes="Ya, kirim" :icon="Send" name="Dokumen ini" note="akan dikirim ke Verifikasi 1 dan tidak bisa dihapus lagi." @yes="save(true)" @no="sending = false" />
   <ConfirmDelete v-if="confirmEdit" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Check" :name="form.site_id" note="akan memakai data yang kamu ubah." @yes="applyEdit" @no="confirmEdit = false" />
-  <ConfirmDelete v-if="leaving" title="Batalkan pembuatan dokumen?" yes="Ya, batalkan" :icon="X" name="Isian form" note="akan hilang dan tidak disimpan." @yes="router.visit('/documents')" @no="leaving = false" />
+  <ConfirmDelete v-if="leaving" title="Batalkan pembuatan dokumen?" yes="Ya, batalkan" :icon="X" name="Isian form" note="akan dibuang dan tidak disimpan sebagai draft." @yes="done = true; router.visit('/documents')" @no="leaving = false" />
 </template>

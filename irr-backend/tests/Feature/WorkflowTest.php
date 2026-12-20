@@ -36,16 +36,20 @@ class WorkflowTest extends TestCase
         return $this->wf->submit($d, $this->u('111003'));
     }
 
+    // Draft belum bernomor; nomor dibuat saat dikirim, urut bersama lintas produk, reset tiap tahun
     public function test_numbering_and_year_reset(): void
     {
-        $a = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
-        $b = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);
-        $c = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 1, 2027);
-        $o = $this->wf->create($this->u('111001'), 'OPN', 'JKT001', 7, 2026);
-        $this->assertSame('IRR/IBC/07/2026/0001', $a->document_no);
-        $this->assertSame('IRR/IBC/07/2026/0002', $b->document_no);
-        $this->assertSame('IRR/IBC/01/2027/0001', $c->document_no);
-        $this->assertSame('IRR/OPN/07/2026/0003', $o->document_no); // urutan bersama lintas produk
+        $send = function (string $permit, string $date) {
+            $this->travelTo(\Illuminate\Support\Carbon::parse($date));
+            $d = $this->wf->create($this->u('111001'), $permit, 'JKT001', 1, 2000);
+            $this->assertNull($d->sequence_no);
+
+            return $this->wf->submit($d, $this->u('111001'))->document_no;
+        };
+        $this->assertSame('IRR/IBC/07/2026/0001', $send('IBC', '2026-07-15'));
+        $this->assertSame('IRR/IBC/07/2026/0002', $send('IBC', '2026-07-15'));
+        $this->assertSame('IRR/OPN/07/2026/0003', $send('OPN', '2026-07-15')); // urutan bersama lintas produk
+        $this->assertSame('IRR/IBC/01/2027/0001', $send('IBC', '2027-01-10'));
     }
 
     public function test_full_approval(): void
