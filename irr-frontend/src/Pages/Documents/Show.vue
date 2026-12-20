@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Check, CircleCheck, Download, Eye, FileText, History, LoaderCircle, OctagonX, Paperclip, Pencil, Printer, Save, Send, Trash2, Upload, X } from 'lucide-vue-next';
+import { ArrowLeft, Check, CircleCheck, Download, Eye, FileText, History, LoaderCircle, OctagonX, Paperclip, Pencil, Printer, RefreshCw, Save,Send, Trash2, Upload, X } from 'lucide-vue-next';
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
 import RupiahInput from '../../Components/RupiahInput.vue';
 import DecimalInput from '../../Components/DecimalInput.vue';
@@ -129,6 +129,7 @@ const saveSite = () => { confirmSite.value = false; siteForm.put(`/documents/${p
 const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
 // Hanya versi berkas yang berlaku; versi lama ada di older()
 const currentFiles = computed(() => props.doc.attachments.filter((a) => a.is_current));
+const emptyTypes = computed(() => Object.keys(props.required).filter((t) => !currentFiles.value.some((a) => a.file_type === t)));
 // Approver: berkas dikelompokkan menurut peran pengunggah versi pertama, jadi berkas yang diganti
 // tetap di kelompok asalnya; kelompok kosong tidak ditampilkan
 const firstVersion = (a) => [...older(a), a].sort((x, y) => x.version - y.version)[0];
@@ -355,26 +356,27 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
               <span class="flex justify-end gap-2">
                 <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Lihat" :aria-label="`Lihat ${a.original_name}`"><Eye class="h-4 w-4" /></a>
                 <a :href="`/attachments/${a.id}/download`" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Unduh" :aria-label="`Unduh ${a.original_name}`"><Download class="h-4 w-4" /></a>
+                <!-- ganti berkas: BR untuk berkas wajib, pemeriksa sesuai canReplace -->
+                <label v-if="!isApprover && ((has('upload') && required[a.file_type]) || canReplace(a))" class="icon-btn cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 hover:border-blue-600 hover:text-blue-600" title="Ganti berkas"><RefreshCw class="h-4 w-4" /><input type="file" class="sr-only" :aria-label="`Ganti ${a.original_name}`" @change="has('upload') && required[a.file_type] ? upload(a.file_type, $event) : replaceFile(a, $event)" /></label>
               </span>
             </div>
             <details v-if="older(a).length" class="mt-1 pl-6 text-xs text-mute">
               <summary class="cursor-pointer">Versi sebelumnya ({{ older(a).length }})</summary>
-              <div v-for="o in older(a)" :key="o.id" class="mt-1">v{{ o.version }} {{ o.original_name }}, {{ fmt(o.created_at) }}
-                <a v-if="viewable(o)" :href="`/attachments/${o.id}/view`" target="_blank" class="ml-2 underline">Lihat</a>
-                <a :href="`/attachments/${o.id}/download`" class="ml-2 underline">Unduh</a></div>
+              <!-- nama panjang dipotong (lengkapnya lewat tooltip) supaya tetap satu baris -->
+              <div v-for="o in older(a)" :key="o.id" class="mt-1 flex min-w-0 items-center gap-2">
+                <span class="shrink-0">v{{ o.version }}</span>
+                <span class="min-w-0 truncate" :title="o.original_name">{{ o.original_name }}</span>
+                <span class="hidden shrink-0 sm:inline">{{ fmt(o.created_at) }}</span>
+                <a v-if="viewable(o)" :href="`/attachments/${o.id}/view`" target="_blank" class="shrink-0 underline">Lihat</a>
+                <a :href="`/attachments/${o.id}/download`" class="shrink-0 underline">Unduh</a></div>
             </details>
           </li>
           <li v-if="!g.files.length" class="py-2 text-mute">Belum ada berkas.</li>
         </ul>
         <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
-        <div v-if="!isApprover && has('upload') && Object.keys(required).length" class="mt-4 border-t border-line pt-4 text-sm">
-          <p class="mb-2 text-mute">Ganti berkas wajib (menjadi versi baru):</p>
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="(label, type) in required" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ label }}</span><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input type="file" class="sr-only" @change="upload(type, $event)" /></label></div></div>
-        </div>
-        <!-- Ganti berkas untuk pemeriksa: bentuknya sama dengan "Ganti berkas wajib" milik BR -->
-        <div v-if="!isApprover && currentFiles.some((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" class="mt-4 border-t border-line pt-4 text-sm">
-          <p class="mb-2 text-mute">Ganti berkas (menjadi versi baru):</p>
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="a in currentFiles.filter((a) => canReplace(a) && !(has('upload') && required[a.file_type]))" :key="a.id" class="min-w-0"><label class="label !text-xs !text-mute" :for="`ganti-${a.id}`">{{ required[a.file_type] || a.original_name }}</label><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input :id="`ganti-${a.id}`" type="file" class="sr-only" @change="replaceFile(a, $event)" /></label></div></div>
+        <!-- unggah berkas wajib yang belum ada; yang sudah ada diganti lewat tombol di barisnya -->
+        <div v-if="!isApprover && has('upload') && emptyTypes.length" class="mt-4 border-t border-line pt-4 text-sm">
+          <div class="grid gap-2 sm:grid-cols-3"><div v-for="type in emptyTypes" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ required[type] }}</span><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input type="file" class="sr-only" @change="upload(type, $event)" /></label></div></div>
         </div>
         <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
           <span class="label">Tambah berkas pendukung <span class="font-normal text-mute">(opsional)</span></span>
