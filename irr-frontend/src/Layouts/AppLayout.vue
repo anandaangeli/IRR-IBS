@@ -12,7 +12,7 @@ const initials = computed(() => user.value.name.split(' ').map((w) => w[0]).slic
 // Menu per peran: [judul grup, [label, alamat, ikon]]
 const menu = computed(() => (user.value.role === 'ADMIN'
   ? [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Laporan', '/reports', 'laporan']]],
-     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Pengguna', '/admin/users', 'pengguna'], ['Riwayat dokumen', '/admin/history', 'riwayat']]]]
+     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Hak akses peran', '/admin/permissions', 'approval'], ['Pengguna', '/admin/users', 'pengguna']]]]
   : [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Antrean saya', '/inbox', 'antrean'], ['Dokumen IRR', '/documents', 'dokumen']]]]));
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
@@ -43,7 +43,8 @@ onMounted(() => {
 });
 onUnmounted(() => off.forEach((f) => f()));
 
-const active = (href) => page.url.split('?')[0].startsWith(href);
+// Riwayat dokumen adalah tab di dalam Laporan
+const active = (href) => page.url.split('?')[0].startsWith(href) || (href === '/reports' && page.url.startsWith('/admin/history'));
 // Breadcrumb [label, alamat]: grup > menu aktif > halaman di dalamnya; yang terakhir tidak bisa diklik
 const crumbs = computed(() => {
   const path = page.url.split('?')[0];
@@ -84,7 +85,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
       <!-- profil + tombol keluar -->
       <div class="rounded-xl border border-line bg-white p-2.5 shadow-sm">
         <div class="flex items-center gap-2.5">
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#E03A43] to-[#9E151D] text-xs font-medium text-white">{{ initials }}</span>
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ED1C24] to-[#BE131A] text-xs font-medium text-white">{{ initials }}</span>
           <span class="min-w-0 flex-1 leading-tight"><span class="block truncate text-sm font-medium">{{ user.name }}</span><span class="block text-xs text-mute">{{ roleLabel[user.role] }}</span></span>
         </div>
         <button class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-brand/30 bg-brand-soft py-2 text-sm font-medium text-brand-dark hover:border-brand hover:bg-brand hover:text-white" @click="router.post('/logout')">

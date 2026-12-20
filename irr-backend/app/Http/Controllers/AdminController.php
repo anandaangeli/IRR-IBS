@@ -11,7 +11,9 @@ use App\Models\MasterSite;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
@@ -47,11 +49,11 @@ class AdminController extends Controller
             ],
             'approvals' => [
                 'model' => ApprovalConfig::class, 'title' => 'Approval matrix', 'search' => ['permit_id', 'nik', 'email_approval'], 'order' => 'permit_id',
-                'hint' => 'Level = jabatan (1 Checker 1, 2 Checker 2, 3 Approval, atau CC). Langkah = urutan giliran approval. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
+                'hint' => 'Level = jabatan (1 Checker 1, 2 Checker 2, 3 Approval). Langkah = urutan giliran approval. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
                 'fields' => [$f('permit_id', 'Permit', 'select', ['list' => 1, 'options' => MasterPermit::orderBy('permit_id')->pluck('permit_id')->all()]),
-                    $f('type', 'Level', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL', 'CC']]), $f('lvl_approval', 'Langkah', 'number', ['list' => 1]),
+                    $f('type', 'Level', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL']]), $f('lvl_approval', 'Langkah', 'number', ['list' => 1]),
                     $f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111002']), $f('email_approval', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
-                'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL,CC', 'lvl_approval' => 'required|integer|min:1',
+                'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL', 'lvl_approval' => 'required|integer|min:1',
                     'nik' => 'required|exists:users,nik', 'email_approval' => 'required|email', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
             ],
             'users' => [
@@ -115,6 +117,37 @@ class AdminController extends Controller
         ]);
     }
 
+    // Ceklis hak akses per peran
+    public function permissions()
+    {
+        return Inertia::render('Admin/Permissions', [
+            'roles' => Permissions::ROLES,
+            'permissions' => collect(Permissions::LIST)->map(fn ($p, $key) => ['key' => $key, 'label' => $p[0], 'note' => $p[1], 'roles' => $p[2]])->values(),
+            'granted' => DB::table('role_permissions')->get()->groupBy('role')->map(fn ($r) => $r->pluck('permission')),
+        ]);
+    }
+
+    public function savePermissions(Request $r)
+    {
+        $granted = $r->validate(['granted' => 'present|array', 'granted.*' => 'array'])['granted'];
+        $rows = [];
+        foreach (array_keys(Permissions::ROLES) as $role) {
+            foreach (Permissions::LIST as $key => [, , $roles]) {
+                if (in_array($key, $granted[$role] ?? [], true) && (! $roles || in_array($role, $roles))) {
+                    $rows[] = ['role' => $role, 'permission' => $key];
+                }
+            }
+        }
+        $old = DB::table('role_permissions')->get()->toArray();
+        DB::transaction(function () use ($rows) {
+            DB::table('role_permissions')->delete();
+            DB::table('role_permissions')->insert($rows);
+        });
+        AuditLogService::record('MASTER_DATA', 'Ubah hak akses peran', null, $old, $rows);
+
+        return back()->with('success', 'Hak akses disimpan.');
+    }
+
     // Approval matrix dikelompokkan per produk, berurutan sesuai alur dokumen.
     private function matrix(?string $q): array
     {
@@ -145,7 +178,6 @@ class AdminController extends Controller
                 foreach ($all->where('type', 'APPROVAL')->groupBy('lvl_approval')->sortKeys() as $lvl => $rows) {
                     $add("Approval langkah {$lvl}", 'Menyetujui dokumen; langkah berikutnya menunggu langkah ini selesai', $rows, 'Level 3 – Approval', (int) $lvl);
                 }
-                $add('CC', 'Hanya menerima salinan email, tidak menyetujui', $all->where('type', 'CC'), 'CC');
 
                 return ['permit_id' => $p->permit_id, 'permit_desc' => $p->permit_desc, 'steps' => $steps];
             })->all();

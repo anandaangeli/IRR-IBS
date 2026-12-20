@@ -67,7 +67,7 @@ const field = (err) => ['w-full rounded-lg border bg-white px-4 py-3 text-base f
         </label>
       </div>
 
-      <button :disabled="form.processing" class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-b from-[#E03A43] to-brand-dark py-3.5 text-base font-medium text-white shadow-md shadow-brand/20 hover:brightness-105 disabled:opacity-80">
+      <button :disabled="form.processing" class="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-b from-[#ED1C24] to-brand-dark py-3.5 text-base font-medium text-white shadow-md shadow-brand/20 hover:brightness-105 disabled:opacity-80">
         <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
         {{ form.processing ? 'Memproses…' : 'Masuk' }}
       </button>

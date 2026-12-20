@@ -10,7 +10,7 @@
         * { box-sizing: border-box; }
         body { margin: 0; padding: 24px 16px; background: #F3F4F6; color: #1D2229; font-family: "Public Sans", "Segoe UI", Arial, sans-serif; font-size: 14px; }
         .card { max-width: 440px; margin: 0 auto; background: #fff; border: 1px solid #DCDFE4; border-radius: 20px; overflow: hidden; box-shadow: 0 12px 32px -8px rgba(29, 34, 41, .08); }
-        .head { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: #D9232D; color: #fff; }
+        .head { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: #ED1C24; color: #fff; }
         .head img { width: 46px; height: 46px; padding: 5px; border-radius: 10px; background: #fff; }
         .head b { display: block; font-size: 15px; }
         .head span { font-size: 12px; opacity: .85; }

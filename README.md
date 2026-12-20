@@ -49,7 +49,6 @@ Dibuat oleh perintah `db:seed`. Masuk memakai email atau NIK, password semuanya 
 | 111002 | cf@ibs.id | Checker 1 (Corporate Finance) |
 | 111003 | budget@ibs.id | Checker 2 (Budget) |
 | 111004 - 111008 | approver1@ibs.id - approver5@ibs.id | Approval tahap 1 - 5 |
-| 111009 | cc@ibs.id | CC (hanya menerima salinan email) |
 
 Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
 
@@ -74,7 +73,7 @@ Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `
 |---|---|
 | `irr-backend/app/Services/WorkflowEngine.php` | Mesin alur: status, reject, resubmit, hak aksi per peran |
 | `irr-backend/app/Services/DocumentNumberService.php` | Penomoran `IRR/{PRODUK}/{MM}/{YYYY}/{0001}`, urutan bersama, reset tahunan |
-| `irr-backend/app/Services/NotificationService.php` | Email dengan tautan langsung dan CC |
+| `irr-backend/app/Services/NotificationService.php` | Email dengan tautan langsung |
 | `irr-backend/app/Services/AuditLogService.php` | Audit trail ke `irr_activity_logs` |
 | `irr-backend/app/Http/Controllers/AdminController.php` | CRUD master data generik |
 | `irr-backend/app/Http/Controllers/IrrReportController.php` | Laporan Timeline dan Riwayat, export Excel |

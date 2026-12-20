@@ -31,7 +31,7 @@ return new class extends Migration
         Schema::create('approval_configs', function (Blueprint $t) {
             $t->id();
             $t->string('permit_id', 50);
-            $t->string('type', 50); // CHECKER1, CHECKER2, APPROVAL, CC
+            $t->string('type', 50); // CHECKER1, CHECKER2, APPROVAL
             $t->unsignedInteger('lvl_approval')->default(1);
             $t->string('nik', 50);
             $t->string('email_approval');

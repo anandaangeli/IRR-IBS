@@ -31,7 +31,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
       <h1 class="mt-0.5 text-2xl font-bold">{{ user.name.split(' ')[0] }}, ini ringkasan IRR kamu</h1>
       <p class="text-sm text-mute">Dokumen yang perlu kamu tindak lanjuti hari ini.</p>
     </div>
-    <Link v-if="isBr" href="/documents/create" class="btn-brand rounded-lg"><Plus class="h-4 w-4" />Buat IRR</Link>
+    <Link v-if="isBr && user.can.includes('create')" href="/documents/create" class="btn-brand rounded-lg"><Plus class="h-4 w-4" />Buat IRR</Link>
   </div>
 
   <div class="mb-5 grid gap-3 sm:grid-cols-3">

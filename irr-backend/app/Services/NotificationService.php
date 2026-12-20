@@ -25,7 +25,7 @@ class NotificationService
             ->all();
     }
 
-    /** Kirim email ke tiap penerima, CC dari approval matrix, dengan tautan ke dokumen. True kalau ada yang terkirim (atau tidak ada penerima). */
+    /** Kirim email ke tiap penerima, dengan tautan ke dokumen. True kalau ada yang terkirim (atau tidak ada penerima). */
     public function send(IrrDocument $doc, array $to, string $subject, string $what): bool
     {
         $to = array_values(array_unique(array_filter($to)));
@@ -34,18 +34,16 @@ class NotificationService
         }
         $ok = false;
 
-        $cc = array_values(array_diff($this->emails($doc, 'CC'), $to));
-
         foreach ($to as $email) {
             $html = $this->body($doc, $what, User::where('email', $email)->value('nik')); // tautan khusus penerima
-            if ($this->post($email, $cc, $subject, $html)) {
+            if ($this->post($email, $subject, $html)) {
                 $ok = true;
                 AuditLogService::record(
                     'EMAIL_NOTIFICATION',
                     "Email ke {$email}: {$subject}",
                     $doc,
                     null,
-                    ['to' => $email, 'cc' => $cc, 'subject' => $subject],
+                    ['to' => $email, 'subject' => $subject],
                 );
             }
         }
@@ -66,7 +64,7 @@ class NotificationService
     }
 
     /** Kirim lewat API Email Service. Kegagalan hanya dicatat di log, tidak menggagalkan alur dokumen. */
-    private function post(string $to, array $cc, string $subject, string $html): bool
+    private function post(string $to, string $subject, string $html): bool
     {
         $config = config('services.email_api');
 
@@ -78,11 +76,9 @@ class NotificationService
 
         // Mode uji: semua email dialihkan, penerima asli dicantumkan di badan email.
         if ($config['redirect_to']) {
-            $asal = $to.($cc ? ', CC: '.implode(', ', $cc) : '');
-            $banner = '<div style="margin:0;padding:8px 12px;background:#fef3c7;color:#92400e;font:italic 12px Arial,sans-serif;text-align:center;">[Uji] Seharusnya untuk: '.e($asal).'</div>';
+            $banner = '<div style="margin:0;padding:8px 12px;background:#fef3c7;color:#92400e;font:italic 12px Arial,sans-serif;text-align:center;">[Uji] Seharusnya untuk: '.e($to).'</div>';
             $html = preg_replace('/<body[^>]*>/i', '$0'.$banner, $html, 1) ?? $banner.$html;
             $to = $config['redirect_to'];
-            $cc = [];
         }
 
         $endpoint = preg_match('~^https?://~i', $config['endpoint'])
@@ -100,7 +96,7 @@ class NotificationService
                 ->post($endpoint, [
                     'app_name' => $config['app_name'],
                     'email_to' => [$to],
-                    'email_cc' => $cc,
+                    'email_cc' => [],
                     'email_bcc' => [],
                     'created_by' => request()->user()?->email ?? config('mail.from.address'),
                     'email_subject' => $subject,

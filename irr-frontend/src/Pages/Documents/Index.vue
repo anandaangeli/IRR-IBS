@@ -11,7 +11,7 @@ defineOptions({ layout: AppLayout });
 defineProps({ docs: Object, filters: Object, years: Array });
 // Filter diterapkan di server dan disimpan di URL
 const apply = (v) => router.get('/documents', v, { preserveState: true, replace: true });
-const isBr = usePage().props.auth.user.role === 'INITIATOR'; // hanya BR yang bisa buat IRR
+const isBr = usePage().props.auth.user.can.includes('create'); // sesuai hak akses peran
 const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 const open = (d) => router.visit(`/documents/${d.id}`);
 </script>

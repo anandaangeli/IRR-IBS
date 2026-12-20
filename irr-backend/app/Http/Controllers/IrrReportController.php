@@ -6,6 +6,7 @@ use App\Models\ApprovalConfig;
 use App\Models\IrrApprovalHistory;
 use App\Models\IrrDocument;
 use App\Services\AuditLogService;
+use App\Support\Permissions;
 use App\Support\SimpleXlsx;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -74,6 +75,7 @@ class IrrReportController extends Controller
     // Halaman laporan di layar
     public function timelinePage(Request $r)
     {
+        abort_unless(Permissions::has($r->user(), 'reports'), 403);
         [$rows, $levels] = $this->timeline($r, true);
 
         return Inertia::render('Reports/Timeline', ['rows' => $rows, 'levels' => $levels, 'filters' => $r->only('q', 'by', 'status', 'permit_id', 'type'), 'permits' => $this->permits()]);
@@ -82,6 +84,7 @@ class IrrReportController extends Controller
     // Unduh laporan sebagai file Excel
     public function timelineExport(Request $r)
     {
+        abort_unless(Permissions::has($r->user(), 'reports'), 403);
         [$rows, $levels] = $this->timeline($r, false);
         $fmt = fn ($iso) => $iso ? date('d/m/Y H:i', strtotime($iso)) : '';
         $head = ['Nomor dokumen', 'Jenis', 'Site', 'Produk', 'Status', 'Inisiator', 'Dibuat', 'Submit BR', 'Submit Verifikasi 1', 'Submit Verifikasi 2', ...array_map(fn ($i) => "Approval {$i}", range(1, $levels)), 'Total lead time (hari)'];

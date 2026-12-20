@@ -4,7 +4,7 @@
         'IN_APPROVAL' => 'Dalam approval', 'APPROVED' => 'Disetujui', 'REVISION_REQUIRED' => 'Perlu revisi',
     ][$doc->status] ?? $doc->status;
     $statusColor = [
-        'APPROVED' => ['#047857', '#ecfdf5'], 'REVISION_REQUIRED' => ['#b91c1c', '#fef2f2'], 'IN_APPROVAL' => ['#1d4ed8', '#eff6ff'],
+        'APPROVED' => ['#047857', '#ecfdf5'], 'REVISION_REQUIRED' => ['#b91c1c', '#fef2f2'], 'IN_APPROVAL' => ['#003399', '#EEF2FB'],
     ][$doc->status] ?? ['#92400e', '#fffbeb'];
     $rows = [
         'Nomor dokumen' => $doc->document_no,
@@ -28,7 +28,7 @@
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">
 
                 <tr>
-                    <td style="padding:18px 24px;border-bottom:3px solid #c8102e;">
+                    <td style="padding:18px 24px;border-bottom:3px solid #ED1C24;">
                         <div style="font-size:12px;letter-spacing:1px;color:#6b7280;">IRR &middot; INTEGRATED READINESS REVIEW</div>
                         <div style="margin-top:4px;font-size:18px;font-weight:bold;color:#111827;">Notifikasi dokumen IRR</div>
                     </td>
@@ -42,13 +42,13 @@
                         <!-- Tombol: versi VML untuk Outlook (sudut membulat, seluruh area bisa diklik), versi biasa untuk email lain -->
                         <div style="margin:4px 0 26px;">
                             <!--[if mso]>
-                            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ $url }}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" stroke="f" fillcolor="#c8102e">
+                            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ $url }}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" stroke="f" fillcolor="#ED1C24">
                                 <w:anchorlock/>
                                 <center style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;">Buka dokumen</center>
                             </v:roundrect>
                             <![endif]-->
                             <!--[if !mso]><!-- -->
-                            <a href="{{ $url }}" target="_blank" style="display:inline-block;min-width:160px;padding:13px 32px;background:#c8102e;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;line-height:18px;color:#ffffff;text-align:center;text-decoration:none;">Buka dokumen</a>
+                            <a href="{{ $url }}" target="_blank" style="display:inline-block;min-width:160px;padding:13px 32px;background:#ED1C24;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;line-height:18px;color:#ffffff;text-align:center;text-decoration:none;">Buka dokumen</a>
                             <!--<![endif]-->
                         </div>
 
@@ -69,7 +69,7 @@
 
                         <p style="margin:20px 0 0;font-size:12px;color:#6b7280;">
                             Tombol tidak berfungsi? Salin tautan ini ke browser:<br>
-                            <a href="{{ $url }}" style="color:#1d4ed8;word-break:break-all;">{{ $url }}</a>
+                            <a href="{{ $url }}" style="color:#003399;word-break:break-all;">{{ $url }}</a>
                         </p>
                     </td>
                 </tr>

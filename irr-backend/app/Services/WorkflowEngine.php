@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Permissions;
 use App\Models\ApprovalConfig;
 use App\Models\IrrApprovalHistory;
 use App\Models\IrrDocument;
@@ -51,7 +52,7 @@ class WorkflowEngine
         $stage = $d->status === 'REVISION_REQUIRED' ? $d->rejected_from_stage : $d->status;
 
         return match (true) {
-            in_array($stage, ['DRAFT', 'VERIF_1']) && in_array($d->status, ['DRAFT', 'REVISION_REQUIRED']) => $can('INITIATOR') && $u->id === $d->created_by ? ['upload', 'submit', ...($d->status === 'DRAFT' ? ['delete'] : [])] : [], // hapus hanya selagi belum pernah dikirim
+            in_array($stage, ['DRAFT', 'VERIF_1']) && in_array($d->status, ['DRAFT', 'REVISION_REQUIRED']) => $can('INITIATOR') && $u->id === $d->created_by ? ['upload', 'submit', ...($d->status === 'DRAFT' && Permissions::has($u, 'delete_draft') ? ['delete'] : [])] : [], // hapus hanya selagi belum pernah dikirim
             $stage === 'VERIF_1' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit', 'reject'] : [],
             $stage === 'VERIF_2' && $d->status === 'REVISION_REQUIRED' => $can('CHECKER1', 'CHECKER1') ? ['edit', 'submit'] : [],
             $stage === 'VERIF_2' => $can('CHECKER2', 'CHECKER2') ? ['edit', 'paraf', 'print', 'reject'] : [],

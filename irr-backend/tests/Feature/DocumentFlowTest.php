@@ -224,7 +224,7 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->as('111002')->put("/documents/{$doc->id}/site", ['site_info' => ['region' => 'x']])->assertForbidden(); // Checker 1 tidak boleh
     }
 
-    public function test_emails_have_deep_link_cc_and_reject_reason(): void
+    public function test_emails_have_deep_link_no_cc_and_reject_reason(): void
     {
         config(['services.email_api.redirect_to' => null, 'services.email_api.endpoint' => 'http://email.test/send', 'services.email_api.user' => 'u', 'services.email_api.pass' => 'p']);
         Http::fake(['email.test/*' => Http::response(['status' => true])]);
@@ -243,7 +243,7 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->assertSame(['br@ibs.id'], $confirmBr['email_to']);
         $this->assertSame(['cf@ibs.id'], $confirmCf['email_to']);
         $this->assertSame(['cf@ibs.id'], $toCf['email_to']);
-        $this->assertSame(['cc@ibs.id'], $toCf['email_cc']);
+        $this->assertSame([], $toCf['email_cc']); // CC matrix tidak ikut dikirimi
         $this->assertSame('IRR', $toCf['app_name']);
         $this->assertStringContainsString(url("/documents/{$doc->id}"), $toCf['email_body']);
         $this->assertSame(['br@ibs.id'], $toBr['email_to']);
@@ -299,7 +299,6 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->assertSame('APPROVED', $doc->refresh()->status);
 
         $this->as('111001')->get("/documents/{$doc->id}/pre-irr?final=1")->assertOk()->assertSee('<svg', false)->assertSee('Approved by system')->assertSee('<svg', false);
-        $this->as('111009')->get("/documents/{$doc->id}/pre-irr?final=1")->assertOk();
         $this->as('111000')->get("/documents/{$doc->id}/pre-irr?final=1")->assertForbidden();
     }
 

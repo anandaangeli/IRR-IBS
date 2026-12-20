@@ -4,6 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { Download } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import DocFilter from '../../Components/DocFilter.vue';
+import ReportTabs from '../../Components/ReportTabs.vue';
 import Pager from '../../Components/Pager.vue';
 
 defineOptions({ layout: AppLayout });
@@ -21,6 +22,7 @@ const fmt = (iso) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', mon
 </script>
 
 <template>
+  <ReportTabs />
   <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div>
       <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Laporan</p>

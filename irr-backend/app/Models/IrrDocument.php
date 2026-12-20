@@ -25,7 +25,7 @@ class IrrDocument extends Model
 
     /**
      * Dokumen yang boleh dilihat user: pembuatnya, siapa pun yang pernah bertindak,
-     * Checker/CC di approval matrix permit itu setelah dokumen disubmit (bukan Draft),
+     * Checker di approval matrix permit itu setelah dokumen disubmit (bukan Draft),
      * dan Approver di matrix permit itu setelah dokumen mencapai tahap approval.
      */
     public function scopeInvolving(Builder $q, User $u): Builder
@@ -35,7 +35,7 @@ class IrrDocument extends Model
         return $q->where(fn ($w) => $w
             ->where('created_by', $u->id)
             ->orWhereHas('histories', fn ($h) => $h->where('user_id', $u->id))
-            ->orWhere(fn ($x) => $x->where('status', '!=', 'DRAFT')->whereIn('permit_id', $cfg(['CHECKER1', 'CHECKER2', 'CC'])))
+            ->orWhere(fn ($x) => $x->where('status', '!=', 'DRAFT')->whereIn('permit_id', $cfg(['CHECKER1', 'CHECKER2'])))
             ->orWhere(fn ($x) => $x->whereIn('permit_id', $cfg(['APPROVAL']))
                 ->where(fn ($y) => $y->whereIn('status', ['IN_APPROVAL', 'APPROVED'])->orWhere('rejected_from_stage', 'like', 'APPROVAL_LVL_%'))));
     }

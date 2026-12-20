@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Services\WorkflowEngine;
 use DomainException;
 use App\Support\Html;
+use App\Support\Permissions;
 use App\Support\QrSign;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -84,6 +85,8 @@ class IrrDocumentController extends Controller
     // Form buat dokumen baru
     public function create()
     {
+        abort_unless(Permissions::has(request()->user(), 'create'), 403);
+
         return Inertia::render('Documents/Create', [
             'permits' => MasterPermit::where('is_active', true)->get(['permit_id', 'permit_desc']),
             'required' => ['NEW' => $this->requiredFor('NEW'), 'RENEWAL' => $this->requiredFor('RENEWAL')],
@@ -118,6 +121,7 @@ class IrrDocumentController extends Controller
     // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
     public function store(Request $r, HotPipelineService $hot)
     {
+        abort_unless(Permissions::has($r->user(), 'create'), 403);
         $rules = self::SITE_RULES + [
             'permit_id' => 'required|exists:master_permits,permit_id',
             // site dari hot pipeline, dicek di bawah
@@ -263,7 +267,7 @@ class IrrDocumentController extends Controller
         return back()->with('success', count($files).' berkas ditambahkan.');
     }
 
-    /** Ganti isi satu berkas pendukung saat gilirannya: Budget semua berkas, peran lain hanya berkas tambahan perannya sendiri. */
+    /** Ganti isi satu berkas pendukung saat gilirannya: semua berkas kalau perannya dicentang, selain itu hanya berkas tambahan perannya sendiri. */
     public function replace(Request $r, IrrAttachment $attachment)
     {
         $document = $attachment->document;
@@ -271,7 +275,7 @@ class IrrDocumentController extends Controller
         $actions = $this->wf->actions($document, $r->user());
         $own = array_intersect(['upload', 'edit'], $actions) && $attachment->file_type === 'OTHER' && $attachment->uploader?->role === $r->user()->role;
         // 'paraf' hanya dimiliki Budget; Summary Review diganti lewat unggahannya sendiri
-        abort_unless($attachment->is_current && $attachment->file_type !== 'INITIALED_PARAF' && ($own || in_array('paraf', $actions)), 403);
+        abort_unless($attachment->is_current && $attachment->file_type !== 'INITIALED_PARAF' && ($own || (Permissions::has($r->user(), 'replace_files') && array_intersect($actions, ['edit', 'paraf', 'approve']))), 403);
         $file = $r->validate(['file' => 'required|'.self::FILE_RULE])['file'];
         $this->attach($document, $attachment->file_type, $file, $attachment->file_type === 'OTHER' ? $attachment : null);
 
@@ -379,7 +383,7 @@ class IrrDocumentController extends Controller
         if ($final) {
             abort_unless($document->status === 'APPROVED' && $document->isInvolving($r->user()), 403);
         } else {
-            abort_unless(in_array('print', $this->wf->actions($document, $r->user())), 403);
+            abort_unless(Permissions::has($r->user(), 'print_pre') && array_intersect($this->wf->actions($document, $r->user()), ['edit', 'print', 'approve']), 403);
         }
         AuditLogService::record($final ? 'PRINT_FINAL_IRR' : 'PRINT_PRE_IRR', ($final ? 'Cetak versi final ' : 'Cetak Pre-IRR ')."{$document->document_no}", $document);
 
@@ -408,6 +412,7 @@ class IrrDocumentController extends Controller
     // Unduh lampiran, dicatat di audit log
     public function download(IrrAttachment $attachment)
     {
+        abort_unless(Permissions::has(request()->user(), 'download'), 403);
         abort_unless($attachment->document?->isInvolving(request()->user()), 403); // null = dokumen sudah dihapus
         AuditLogService::record('DOWNLOAD_FILE', "Unduh {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 

@@ -47,10 +47,10 @@ const formFields = computed(() => (isMatrix.value
 // Level = jabatan orangnya (Checker 1 / Checker 2 / Approval); Langkah = urutan giliran, hanya dipakai Approval
 const levelOptions = [
   { v: 'CHECKER1', l: 'Level 1 – Checker 1' }, { v: 'CHECKER2', l: 'Level 2 – Checker 2' },
-  { v: 'APPROVAL', l: 'Level 3 – Approval' }, { v: 'CC', l: 'CC (hanya terima salinan email)' },
+  { v: 'APPROVAL', l: 'Level 3 – Approval' },
 ];
 const pakaiLangkah = computed(() => form.type === 'APPROVAL');
-// Checker dan CC selalu langkah 1; Approval default langkah 1 kalau belum diisi
+// Checker selalu langkah 1; Approval default langkah 1 kalau belum diisi
 watch(() => form.type, (t) => { if (isMatrix.value && (t !== 'APPROVAL' || !form.lvl_approval)) form.lvl_approval = 1; });
 
 // Judul bagian dan kolom yang lebar penuh, per halaman

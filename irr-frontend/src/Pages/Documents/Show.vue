@@ -138,7 +138,7 @@ const boxes = computed(() => [['br', 'Building Relation'], ['cf', 'Corporate Fin
   .map(([k, role]) => ({ k, role, files: currentFiles.value.filter((a) => ownerOf(a) === k) }))
   .filter((b) => b.files.length));
 const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
-  : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value }]));
+  : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value.filter((a) => !(has('paraf') && a.file_type === 'INITIALED_PARAF')) }])); // Budget: Summary Review sudah tampil di bagiannya sendiri
 // Berkas tambahan: telusuri rantai penggantinya; jenis lain: semua versi lama berjenis sama
 const older = (a) => {
   if (a.file_type !== 'OTHER') return props.doc.attachments.filter((o) => !o.is_current && o.file_type === a.file_type);
@@ -146,9 +146,22 @@ const older = (a) => {
   for (let o = a; (o = props.doc.attachments.find((x) => x.id === o.replaces_id));) chain.unshift(o);
   return chain;
 };
+// Riwayat keputusan + ganti berkas (versi 2 ke atas), urut waktu
+const roleStage = { INITIATOR: 'DRAFT', CHECKER1: 'VERIF_1', CHECKER2: 'VERIF_2' };
+const timeline = computed(() => [
+  ...props.doc.histories,
+  ...props.doc.attachments.filter((a) => a.version > 1).map((a) => {
+    const old = props.doc.attachments.find((o) => (a.replaces_id ? o.id === a.replaces_id : o.file_type === a.file_type && o.version === a.version - 1));
+    const label = props.required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type;
+    return { id: `file-${a.id}`, acted_at: a.created_at, user: a.uploader, stage: roleStage[a.uploader?.role], action: 'REPLACE', reason: `${label}: ${old ? `${old.original_name} → ` : ''}${a.original_name} (v${a.version})` };
+  }),
+].sort((x, y) => new Date(x.acted_at) - new Date(y.acted_at)));
 const myRole = usePage().props.auth.user.role;
-// Budget (pemegang 'paraf') boleh mengganti semua berkas pendukung; peran lain hanya berkas tambahan perannya
-const canReplace = (a) => a.file_type !== 'INITIALED_PARAF' && (has('paraf') || (a.file_type === 'OTHER' && (has('upload') || has('edit')) && a.uploader?.role === myRole));
+const can = (p) => usePage().props.auth.user.can.includes(p); // ceklis hak akses peran
+// Cetak Pre-IRR dan ganti berkas hanya saat dokumen ada di giliran user
+const myTurn = has('edit') || has('paraf') || has('approve');
+// Peran yang dicentang boleh mengganti semua berkas pendukung; selain itu hanya berkas tambahan perannya
+const canReplace = (a) => a.file_type !== 'INITIALED_PARAF' && ((can('replace_files') && myTurn) || (a.file_type === 'OTHER' && (has('upload') || has('edit')) && a.uploader?.role === myRole));
 // Ganti isi berkas dengan versi baru
 const replaceFile = (a, e) => { const file = e.target.files[0]; if (file) router.post(`/attachments/${a.id}/replace`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 // Urutan dan format tampilan baca mengikuti lembar P&L cetak.
@@ -262,6 +275,8 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-semibold">Lembar P&amp;L <span class="text-sm font-normal text-mute">Tanggal {{ pnlDate }}</span></h2>
           <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
+          <!-- peran selain Budget yang diberi hak cetak -->
+          <a v-else-if="can('print_pre') && myTurn && !has('paraf')" :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a>
         </div>
 
         <form v-if="has('edit')" id="ubah" class="scroll-mt-4 space-y-5" @submit.prevent="saveData">
@@ -333,14 +348,16 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
             <!-- simpan dulu supaya yang tercetak data terbaru; cetak dikunci selama ada isian belum disimpan -->
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <button type="button" class="btn-brand rounded-lg disabled:opacity-40" :disabled="!dataForm.isDirty || dataForm.processing" @click="saveData"><LoaderCircle v-if="dataForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan data</button>
+              <template v-if="can('print_pre')">
               <button v-if="dataForm.isDirty" type="button" class="btn-ghost cursor-not-allowed rounded-lg opacity-40" disabled><Printer class="h-4 w-4" />Cetak Pre-IRR</button>
               <a v-else :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a>
+              </template>
               <span v-if="dataForm.isDirty" class="text-xs text-mute">Simpan dulu supaya yang tercetak data terbaru.</span>
             </div>
           </li>
           <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><label class="btn-ghost cursor-pointer rounded-lg"><Upload class="h-4 w-4" />{{ parafFile ? 'Ganti Summary Review' : 'Pilih berkas PDF' }}<input type="file" accept="application/pdf" class="sr-only" @change="uploadParaf" /></label></div></li>
         </ol>
-        <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="icon-btn ml-2 hover:border-blue-600 hover:text-blue-600" title="Lihat" aria-label="Lihat Summary Review"><Eye class="h-4 w-4" /></a><a :href="`/attachments/${parafFile.id}/download`" class="icon-btn ml-1.5 hover:border-blue-600 hover:text-blue-600" title="Unduh" aria-label="Unduh Summary Review"><Download class="h-4 w-4" /></a></p>
+        <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="icon-btn ml-2 hover:border-blue-600 hover:text-blue-600" title="Lihat" aria-label="Lihat Summary Review"><Eye class="h-4 w-4" /></a><a v-if="can('download')" :href="`/attachments/${parafFile.id}/download`" class="icon-btn ml-1.5 hover:border-blue-600 hover:text-blue-600" title="Unduh" aria-label="Unduh Summary Review"><Download class="h-4 w-4" /></a></p>
         <p v-else class="mt-4 text-sm text-mute">Tombol Kirim muncul setelah Summary Review diunggah.</p>
       </section>
 
@@ -355,20 +372,23 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
               <span class="hidden text-right tabular-nums text-mute sm:block">{{ kb(a.file_size) }}</span>
               <span class="flex justify-end gap-2">
                 <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Lihat" :aria-label="`Lihat ${a.original_name}`"><Eye class="h-4 w-4" /></a>
-                <a :href="`/attachments/${a.id}/download`" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Unduh" :aria-label="`Unduh ${a.original_name}`"><Download class="h-4 w-4" /></a>
+                <a v-if="can('download')" :href="`/attachments/${a.id}/download`" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Unduh" :aria-label="`Unduh ${a.original_name}`"><Download class="h-4 w-4" /></a>
                 <!-- ganti berkas: BR untuk berkas wajib, pemeriksa sesuai canReplace -->
-                <label v-if="!isApprover && ((has('upload') && required[a.file_type]) || canReplace(a))" class="icon-btn cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 hover:border-blue-600 hover:text-blue-600" title="Ganti berkas"><RefreshCw class="h-4 w-4" /><input type="file" class="sr-only" :aria-label="`Ganti ${a.original_name}`" @change="has('upload') && required[a.file_type] ? upload(a.file_type, $event) : replaceFile(a, $event)" /></label>
+                <label v-if="(has('upload') && required[a.file_type]) || canReplace(a)" class="icon-btn cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 hover:border-blue-600 hover:text-blue-600" title="Ganti berkas"><RefreshCw class="h-4 w-4" /><input type="file" class="sr-only" :aria-label="`Ganti ${a.original_name}`" @change="has('upload') && required[a.file_type] ? upload(a.file_type, $event) : replaceFile(a, $event)" /></label>
               </span>
             </div>
-            <details v-if="older(a).length" class="mt-1 pl-6 text-xs text-mute">
-              <summary class="cursor-pointer">Versi sebelumnya ({{ older(a).length }})</summary>
-              <!-- nama panjang dipotong (lengkapnya lewat tooltip) supaya tetap satu baris -->
-              <div v-for="o in older(a)" :key="o.id" class="mt-1 flex min-w-0 items-center gap-2">
-                <span class="shrink-0">v{{ o.version }}</span>
-                <span class="min-w-0 truncate" :title="o.original_name">{{ o.original_name }}</span>
-                <span class="hidden shrink-0 sm:inline">{{ fmt(o.created_at) }}</span>
-                <a v-if="viewable(o)" :href="`/attachments/${o.id}/view`" target="_blank" class="shrink-0 underline">Lihat</a>
-                <a :href="`/attachments/${o.id}/download`" class="shrink-0 underline">Unduh</a></div>
+            <details v-if="older(a).length" class="mt-1 text-xs text-mute">
+              <summary class="cursor-pointer pl-6">Versi sebelumnya ({{ older(a).length }})</summary>
+              <!-- kolomnya sama dengan baris di atas; nama panjang dipotong (lengkapnya lewat tooltip) -->
+              <div v-for="o in older(a)" :key="o.id" class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_12rem_4.5rem_11rem]">
+                <span class="flex min-w-0 gap-2 pl-6"><span class="shrink-0">v{{ o.version }}</span><span class="truncate" :title="o.original_name">{{ o.original_name }}</span></span>
+                <span class="hidden sm:block">{{ fmt(o.created_at) }}</span>
+                <span class="hidden text-right tabular-nums sm:block">{{ kb(o.file_size) }}</span>
+                <span class="flex justify-end gap-3">
+                  <a v-if="viewable(o)" :href="`/attachments/${o.id}/view`" target="_blank" class="underline">Lihat</a>
+                  <a v-if="can('download')" :href="`/attachments/${o.id}/download`" class="underline">Unduh</a>
+                </span>
+              </div>
             </details>
           </li>
           <li v-if="!g.files.length" class="py-2 text-mute">Belum ada berkas.</li>
@@ -396,7 +416,7 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
               <Check v-if="i < current" class="h-3 w-3" /><span v-else-if="i === current" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
             </span>
             <div class="mt-1 text-[10px] leading-tight sm:text-xs" :class="i === current ? 'font-semibold' : i < current ? '' : 'text-mute'">{{ i < current && s.done ? s.done : s.label }}</div>
-            <div v-if="i === nameAt && waiting.length" class="text-[10px] leading-tight text-mute sm:text-xs">{{ waiting.join(', ') }}</div>
+            <div v-if="i === nameAt && waiting.length" class="text-[10px] leading-tight text-mute sm:text-xs">{{ waiting.join(' - ') }}</div>
             <div v-if="i < current && i !== nameAt && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
           </li>
         </ol>
@@ -425,19 +445,19 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
 
   <!-- Modal riwayat keputusan -->
   <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false" @keydown.esc="historyOpen = false">
-    <div class="w-full max-w-3xl rounded-lg bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
+    <div class="w-full max-w-6xl rounded-lg bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
       <div class="mb-4 flex items-center justify-between"><h3 class="flex items-center gap-2 text-lg font-semibold"><History class="h-5 w-5 text-brand" />Riwayat keputusan</h3><button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="historyOpen = false"><X class="h-4 w-4" /></button></div>
-      <p v-if="!doc.histories.length" class="text-sm text-mute">Belum ada keputusan.</p>
+      <p v-if="!timeline.length" class="text-sm text-mute">Belum ada keputusan.</p>
       <div v-else class="max-h-[60vh] overflow-auto rounded-md border border-line">
         <table class="w-full text-left text-sm">
           <thead class="sticky top-0 bg-blue-100 text-xs uppercase tracking-wider text-blue-800"><tr><th class="px-3 py-2.5">Waktu</th><th class="px-3 py-2.5">Oleh</th><th class="px-3 py-2.5">Tahap</th><th class="px-3 py-2">Keputusan</th><th class="px-3 py-2">Alasan / catatan</th></tr></thead>
           <tbody class="divide-y divide-line">
-            <tr v-for="h in doc.histories" :key="h.id" class="align-top">
+            <tr v-for="h in timeline" :key="h.id" class="align-top">
               <td class="whitespace-nowrap px-3 py-2.5 text-mute">{{ fmt(h.acted_at) }}</td>
               <td class="px-3 py-2">{{ h.user?.name }}</td>
-              <td class="px-3 py-2">{{ stage(h.stage) }}</td>
-              <td class="px-3 py-2"><span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="{ REJECT: 'bg-brand-soft text-brand-dark', APPROVE: 'bg-emerald-50 text-emerald-800' }[h.action] || 'bg-slate-100 text-slate-700'">{{ { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' }[h.action] }}</span></td>
-              <td class="px-3 py-2">{{ h.reason || '-' }}</td>
+              <td class="px-3 py-2">{{ stage(h.stage) || (h.user?.role === 'APPROVER' ? 'Approval' : '-') }}</td>
+              <td class="px-3 py-2"><span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="{ REJECT: 'bg-brand-soft text-brand-dark', APPROVE: 'bg-emerald-50 text-emerald-800' }[h.action] || 'bg-slate-100 text-slate-700'">{{ { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang', REPLACE: 'Ganti berkas' }[h.action] }}</span></td>
+              <td class="px-3 py-2 [overflow-wrap:anywhere]">{{ h.reason || '-' }}</td>
             </tr>
           </tbody>
         </table>

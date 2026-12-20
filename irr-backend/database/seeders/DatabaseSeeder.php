@@ -21,7 +21,6 @@ class DatabaseSeeder extends Seeder
             ['111006', 'approver3@ibs.id', 'Nelson F.H.', 'MANAGEMENT', 'APPROVER'],
             ['111007', 'approver4@ibs.id', 'Anni S', 'MANAGEMENT', 'APPROVER'],
             ['111008', 'approver5@ibs.id', 'Makmur J', 'MANAGEMENT', 'APPROVER'],
-            ['111009', 'cc@ibs.id', 'Penerima CC', 'MANAGEMENT', 'APPROVER'], // hanya menerima salinan email
             ['111000', 'admin@ibs.id', 'Admin System', 'IT', 'ADMIN'],
         ];
         foreach ($users as [$nik, $email, $name, $dept, $role]) {
@@ -37,7 +36,7 @@ class DatabaseSeeder extends Seeder
 
         foreach ([['IBC', 'In-Building Coverage', 1], ['OPN', 'Open Net', 2], ['CMP', 'Composite (IBC + Open Net)', 1]] as [$code, $desc, $type]) {
             MasterPermit::updateOrCreate(['permit_id' => $code], ['permit_desc' => $desc, 'product_code' => $code, 'type_workflow' => $type]);
-            foreach ([['CHECKER1', 1, '111002', 'cf@ibs.id'], ['CHECKER2', 1, '111003', 'budget@ibs.id'], ...array_map(fn ($i) => ['APPROVAL', $i, (string) (111003 + $i), "approver{$i}@ibs.id"], range(1, 5)), ['CC', 1, '111009', 'cc@ibs.id']] as [$type_, $lvl, $nik, $email]) {
+            foreach ([['CHECKER1', 1, '111002', 'cf@ibs.id'], ['CHECKER2', 1, '111003', 'budget@ibs.id'], ...array_map(fn ($i) => ['APPROVAL', $i, (string) (111003 + $i), "approver{$i}@ibs.id"], range(1, 5))] as [$type_, $lvl, $nik, $email]) {
                 ApprovalConfig::updateOrCreate(['permit_id' => $code, 'type' => $type_, 'lvl_approval' => $lvl, 'nik' => $nik], ['email_approval' => $email]);
             }
         }
