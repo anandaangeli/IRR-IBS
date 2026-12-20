@@ -52,6 +52,9 @@ class DocumentFlowTest extends TestCase
         Storage::disk('local')->put('irr/old/pnl.pdf', 'x');
         $pnl = $old->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'pnl.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
         $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.document_no', 'IRR/IBC/01/2025/0001')->assertJsonPath('history.pnl.id', $pnl->id);
+        $lay = $old->attachments()->create(['file_type' => 'LAYOUT_BUILDING', 'version' => 1, 'original_name' => 'layout.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
+        $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonCount(1, 'history.files')->assertJsonPath('history.files.0.id', $lay->id); // berkas lain hanya untuk dilihat
+        $this->get("/attachments/{$lay->id}/view")->assertOk();
         $this->get("/attachments/{$pnl->id}/view")->assertOk(); // pembuat dokumen boleh melihat P&L acuan
         $newer = IrrDocument::create(['document_no' => 'IRR/IBC/01/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 1, 'year' => 2026, 'sequence_no' => 1, 'status' => 'APPROVED', 'created_by' => $u->id]);
         $newer->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'n.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
@@ -145,6 +148,10 @@ class DocumentFlowTest extends TestCase
 
         $this->as('111002')->post("/documents/{$doc->id}/submit")->assertSessionHasErrors('action'); // 4 field hasil belum diisi
         $this->put("/documents/{$doc->id}/data", ['technical' => [], 'financial' => ['irr' => 1]])->assertSessionHasErrors(['financial.npv', 'financial.ebitda_margin', 'financial.payback_year']);
+        // draft otomatis: boleh belum lengkap, dan tidak menghapus nilai wajib yang sudah ada
+        $this->putJson("/documents/{$doc->id}/data", ['autosave' => true, 'financial' => ['irr' => 7]])->assertNoContent();
+        $this->putJson("/documents/{$doc->id}/data", ['autosave' => true, 'financial' => ['irr' => null, 'npv' => 5]])->assertNoContent();
+        $this->assertEquals([7, 5], [$doc->refresh()->financial_info['irr'], $doc->financial_info['npv']]);
         $this->put("/documents/{$doc->id}/data", ['technical' => ['others' => '<p>Cable FO 17</p><script>x</script>'], 'financial' => ['irr' => 18.5, 'npv' => 100, 'ebitda_margin' => 40, 'payback_year' => 3, 'extra' => [['title' => 'Biaya lain', 'value' => '1.000']]], 'footnote' => "Scope MS\nSemua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->assertSame(100, $doc->refresh()->financial_info['npv']);
         $this->assertSame('Biaya lain', $doc->financial_info['extra'][0]['title']);
@@ -199,12 +206,13 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
             'files' => ['CUSTOMER_REVENUE' => $f('a.pdf'), 'LAYOUT_BUILDING' => $f('b.pdf'), 'ANTENNA_POLE' => $f('c.pdf')]])->assertSessionHasNoErrors();
         $doc = IrrDocument::first();
         $this->assertSame('World Capital Tower', $doc->siteData()['site_name']); // dari master
-        $this->assertSame('Alamat sudah dikoreksi BR', $doc->siteData()['address']); // timpaan BR
+        $this->assertSame('Jl. Mega Kuningan Barat No. 3, Kuningan, Jakarta', $doc->siteData()['address']); // alamat dikunci, kiriman diabaikan
+        $this->assertEquals(70, $doc->siteData()['total_floor']); // timpaan BR
         $this->assertSame('Jl. Mega Kuningan Barat No. 3, Kuningan, Jakarta', $doc->site->address); // master utuh
 
         $this->put("/documents/{$doc->id}/site", ['site_info' => ['region' => 'Jakarta Selatan']])->assertSessionHasNoErrors();
         $this->assertSame('Jakarta Selatan', $doc->refresh()->siteData()['region']);
-        $this->assertSame('Alamat sudah dikoreksi BR', $doc->siteData()['address']);
+        $this->assertSame('Jl. Mega Kuningan Barat No. 3, Kuningan, Jakarta', $doc->siteData()['address']);
 
         $this->post("/documents/{$doc->id}/attachments", ['file_type' => 'LAYOUT_BUILDING', 'file' => $f('b2.pdf')]);
         $layout = $doc->attachments()->where('file_type', 'LAYOUT_BUILDING')->orderBy('version')->get();

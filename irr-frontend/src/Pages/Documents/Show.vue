@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Check, CircleCheck, Download, Eye, FileText, History, LoaderCircle, OctagonX, Paperclip, Pencil, Printer, Save, Send, Trash2, Upload, X } from 'lucide-vue-next';
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
@@ -8,6 +8,7 @@ import DecimalInput from '../../Components/DecimalInput.vue';
 const RichText = defineAsyncComponent(() => import('../../Components/RichText.vue')); // CKEditor dimuat hanya saat form edit tampil
 import DynamicRows from '../../Components/DynamicRows.vue';
 import AppLayout from '../../Layouts/AppLayout.vue';
+import { xsrf } from '../../xsrf';
 import StatusBadge from '../../Components/StatusBadge.vue';
 
 defineOptions({ layout: AppLayout });
@@ -57,7 +58,13 @@ const confirms = computed(() => ({
 // Hapus draft; server mengarahkan kembali ke daftar dokumen
 const deleteDraft = () => router.delete(`/documents/${props.doc.id}`, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
 // Tombol "Ya" di dialog: jalankan aksi sesuai dialog yang terbuka
-const confirmAction = () => (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : modal.value === 'delete' ? deleteDraft() : doAction('submit', revising.value ? { note: reason.value } : {}));
+const confirmAction = async () => {
+  if (['submit', 'reject'].includes(modal.value)) { // simpan dulu isian yang belum tersimpan
+    const res = await autoSave();
+    if (res && !res.ok) { modal.value = null; return saveData(); } // tampilkan error isiannya
+  }
+  return (modal.value === 'reject' ? doAction('reject', { reason: reason.value }) : modal.value === 'approve' ? doAction('approve', { note: reason.value }) : modal.value === 'delete' ? deleteDraft() : doAction('submit', revising.value ? { note: reason.value } : {}));
+};
 // Unggah berkas wajib, berkas tambahan, dan PDF paraf
 const upload = (type, e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/attachments`, { file_type: type, file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 const addExtra = (e) => { const files = [...e.target.files]; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
@@ -110,6 +117,7 @@ const dataForm = useForm({
   footnote: props.doc.footnote || '',
 });
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
+const locked = ['site_name', 'address', 'building_type']; // ikut hot pipeline, tidak boleh diubah
 // Form info site (diedit pembuat dokumen)
 const siteForm = useForm({ site_info: Object.fromEntries(siteFields.map(([k]) => [k, props.siteData[k] ?? ''])) });
 // Info site: lihat dulu, ubah lewat tombol Ubah, dan simpan setelah dikonfirmasi
@@ -155,6 +163,18 @@ const filled = (a) => a.filter((x) => x.title?.trim() || x.value?.trim()); // ba
 // Simpan data; baris tambahan yang kosong dibuang dulu
 const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) } }))
   .put(`/documents/${props.doc.id}/data`, { preserveScroll: true, onError: () => nextTick(() => document.querySelector('#ubah .err')?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }); // geser ke kolom yang salah
+// Draft otomatis Checker: isian P&L yang berubah disimpan saat pindah halaman atau tab ditutup (boleh belum lengkap)
+async function autoSave() {
+  if (!has('edit') || !dataForm.isDirty || dataForm.processing) return;
+  const d = dataForm.data();
+  const body = JSON.stringify({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) }, autosave: true });
+  const res = await fetch(`/documents/${props.doc.id}/data`, { method: 'PUT', body, keepalive: new Blob([body]).size < 60000, // batas browser saat tab ditutup
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf() } });
+  if (res.ok) dataForm.defaults();
+  return res;
+}
+window.addEventListener('pagehide', autoSave);
+onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSave(); });
 </script>
 
 <template>
@@ -217,7 +237,7 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
         <form v-else class="mt-4 grid gap-3 rounded-md border border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2" @submit.prevent="confirmSite = true">
           <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'">
             <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>
-            <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" min="0" class="field" />
+            <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :disabled="locked.includes(k)" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" min="0" class="field" />
             <p v-if="siteForm.errors[`site_info.${k}`]" class="err">{{ siteForm.errors[`site_info.${k}`] }}</p>
           </div>
           <div class="flex justify-end gap-2 sm:col-span-2">
@@ -267,9 +287,8 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
           </div>
           <p v-if="Object.keys(dataForm.errors).length" role="alert" class="rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">Data belum bisa disimpan. Periksa kolom yang diberi pesan merah di atas.</p>
           <p v-for="(m, k) in dataForm.errors" v-show="!String(k).startsWith('financial.') || String(k).startsWith('financial.extra')" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
-          <div class="flex justify-end border-t border-line pt-4">
-            <button :disabled="dataForm.processing" class="btn-brand rounded-lg"><LoaderCircle v-if="dataForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan data</button>
-          </div>
+          <!-- tanpa tombol simpan: draft otomatis; Budget menyimpan lewat tombol di dekat Cetak Pre-IRR -->
+          <p class="border-t border-line pt-4 text-xs text-mute">Isian tersimpan otomatis saat kamu pindah halaman, menutup tab, atau menekan Kirim.</p>
         </form>
 
         <!-- Tampilan baca: meniru lembar P&L cetak -->
@@ -309,7 +328,15 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
       <section v-if="has('paraf')" id="summary-review" class="scroll-mt-4 rounded-md border border-line bg-white p-6">
         <h2 class="card-title">Summary Review dan Pre-IRR</h2>
         <ol class="space-y-4 text-sm">
-          <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.<div class="mt-2"><a :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a></div></li>
+          <li><span class="font-medium">1. Cetak lembar P&amp;L</span> bila perlu diparaf.
+            <!-- simpan dulu supaya yang tercetak data terbaru; cetak dikunci selama ada isian belum disimpan -->
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" class="btn-brand rounded-lg disabled:opacity-40" :disabled="!dataForm.isDirty || dataForm.processing" @click="saveData"><LoaderCircle v-if="dataForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan data</button>
+              <button v-if="dataForm.isDirty" type="button" class="btn-ghost cursor-not-allowed rounded-lg opacity-40" disabled><Printer class="h-4 w-4" />Cetak Pre-IRR</button>
+              <a v-else :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a>
+              <span v-if="dataForm.isDirty" class="text-xs text-mute">Simpan dulu supaya yang tercetak data terbaru.</span>
+            </div>
+          </li>
           <li><span class="font-medium">2. Unggah Summary Review</span> (PDF, wajib).<div class="mt-2"><label class="btn-ghost cursor-pointer rounded-lg"><Upload class="h-4 w-4" />{{ parafFile ? 'Ganti Summary Review' : 'Pilih berkas PDF' }}<input type="file" accept="application/pdf" class="sr-only" @change="uploadParaf" /></label></div></li>
         </ol>
         <p v-if="parafFile" class="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-emerald-700 [overflow-wrap:anywhere]"><Check class="h-4 w-4 shrink-0" />Summary Review: {{ parafFile.original_name }}<a :href="`/attachments/${parafFile.id}/view`" target="_blank" class="icon-btn ml-2 hover:border-blue-600 hover:text-blue-600" title="Lihat" aria-label="Lihat Summary Review"><Eye class="h-4 w-4" /></a><a :href="`/attachments/${parafFile.id}/download`" class="icon-btn ml-1.5 hover:border-blue-600 hover:text-blue-600" title="Unduh" aria-label="Unduh Summary Review"><Download class="h-4 w-4" /></a></p>

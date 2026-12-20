@@ -36,9 +36,9 @@ class IrrDocumentController extends Controller
     // Kolom site yang disalin dari master ke dokumen
     private const SITE_FIELDS = ['site_name', 'address', 'region', 'building_type', 'total_floor', 'building_tower_count'];
 
+    // Kolom site yang boleh diubah; nama, alamat, dan tipe gedung ikut hot pipeline (kiriman untuk kolom itu diabaikan)
     private const SITE_RULES = [
-        'site_info.site_name' => 'nullable|string|max:255', 'site_info.address' => 'nullable|string|max:1000',
-        'site_info.region' => 'nullable|string|max:100', 'site_info.building_type' => 'nullable|string|max:100',
+        'site_info.region' => 'nullable|string|max:100',
         'site_info.total_floor' => 'nullable|integer|min:0', 'site_info.building_tower_count' => 'nullable|integer|min:0',
     ];
 
@@ -99,13 +99,20 @@ class IrrDocumentController extends Controller
         return IrrDocument::where('site_id', $siteId)->where('status', 'APPROVED')->orderByDesc('year')->orderByDesc('sequence_no')->first();
     }
 
-    // Riwayat Renewal: nomor dan berkas IRR terakhir site ini (hanya berkas yang bisa dipakai ulang: Riwayat P&L)
+    // Riwayat Renewal: nomor dan berkas IRR terakhir site ini. Riwayat P&L bisa dipakai ulang; berkas lain hanya untuk dilihat.
     public function siteHistory(Request $r)
     {
         $d = $this->lastApproved((string) $r->query('site_id'));
-        $pnl = $d?->attachments()->where('file_type', 'PNL_HISTORY')->where('is_current', true)->first();
+        if (! $d) {
+            return ['history' => null];
+        }
+        $files = $d->attachments()->where('is_current', true)->whereIn('file_type', array_keys(self::REQUIRED))->get();
+        $pnl = $files->firstWhere('file_type', 'PNL_HISTORY');
 
-        return ['history' => $d && $pnl ? ['document_no' => $d->document_no, 'year' => $d->year, 'pnl' => $pnl->only('id', 'original_name')] : null];
+        return ['history' => [
+            'document_no' => $d->document_no, 'year' => $d->year, 'pnl' => $pnl?->only('id', 'original_name'),
+            'files' => $files->where('file_type', '!=', 'PNL_HISTORY')->map(fn ($a) => ['id' => $a->id, 'label' => self::REQUIRED[$a->file_type], 'name' => $a->original_name])->values(),
+        ]];
     }
 
     // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
@@ -287,7 +294,7 @@ class IrrDocumentController extends Controller
     public function submit(Request $r, IrrDocument $document)
     {
         if ($r->user()->role === 'CHECKER1' && $document->status === 'VERIF_1' && collect(self::FIN_REQUIRED)->contains(fn ($k) => ! isset($document->financial_info[$k]))) {
-            return back()->withErrors(['action' => 'Lengkapi dan simpan Financial Summary (IRR, NPV, EBITDA margin, Payback) sebelum submit.']);
+            return back()->withErrors(['action' => 'Lengkapi Financial Summary (IRR, NPV, EBITDA margin, Payback) sebelum submit.']);
         }
 
         if (in_array('upload', $this->wf->actions($document, $r->user())) && ($missing = array_diff(array_keys($this->requiredFor($document->irr_type)), $document->attachments()->pluck('file_type')->all()))) {
@@ -323,12 +330,13 @@ class IrrDocumentController extends Controller
     public function saveData(Request $r, IrrDocument $document)
     {
         abort_unless(in_array('edit', $this->wf->actions($document, $r->user())), 403); // cek izin sebelum validasi
+        $auto = $r->boolean('autosave'); // draft otomatis: boleh belum lengkap
         $rules = ['footnote' => 'nullable|string|max:20000', 'technical.others' => 'nullable|string|max:20000'];
         foreach (self::FIN_REQUIRED as $f) {
-            $rules["financial.$f"] = 'required|numeric'; // wajib: IRR, NPV, EBITDA margin, Payback
+            $rules["financial.$f"] = ($auto ? 'nullable' : 'required').'|numeric'; // wajib: IRR, NPV, EBITDA margin, Payback
         }
         // Baris tambahan dinamis Financial Summary: daftar {title, value}.
-        $rules += ['financial.extra' => 'nullable|array|max:50', 'financial.extra.*.title' => 'required|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
+        $rules += ['financial.extra' => 'nullable|array|max:50', 'financial.extra.*.title' => ($auto ? 'nullable' : 'required').'|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
         // Pesan kesalahan berbahasa Indonesia, ditampilkan di bawah kolom yang bermasalah
         $names = ['irr' => 'IRR', 'npv' => 'NPV', 'ebitda_margin' => 'EBITDA margin', 'payback_year' => 'Payback'];
         $messages = ['financial.extra.*.title.required' => 'Judul field tambahan wajib diisi (atau hapus barisnya).'];
@@ -341,9 +349,15 @@ class IrrDocumentController extends Controller
         if (isset($technical['others'])) {
             $technical['others'] = Html::rich($technical['others']); // sanitasi HTML dari CKEditor
         }
-        $this->wf->updateData($document, $r->user(), $technical, $d['financial'] ?? [], Html::rich($d['footnote'] ?? null) ?: null);
+        $financial = $d['financial'] ?? [];
+        if ($auto) { // nilai wajib yang sudah tersimpan tidak boleh terhapus oleh draft otomatis
+            foreach (self::FIN_REQUIRED as $f) {
+                $financial[$f] ??= $document->financial_info[$f] ?? null;
+            }
+        }
+        $this->wf->updateData($document, $r->user(), $technical, $financial, Html::rich($d['footnote'] ?? null) ?: null);
 
-        return back()->with('success', 'Data disimpan.');
+        return $auto ? response()->noContent() : back()->with('success', 'Data disimpan.');
     }
 
     // Unggah PDF paraf
@@ -403,9 +417,9 @@ class IrrDocumentController extends Controller
     /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
     public function view(IrrAttachment $attachment)
     {
-        // Selain pihak terkait, pembuat dokumen boleh melihat Riwayat P&L dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
+        // Selain pihak terkait, pembuat dokumen boleh melihat berkas wajib dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
         $doc = $attachment->document;
-        $ref = $doc && $attachment->file_type === 'PNL_HISTORY' && $attachment->is_current && request()->user()->role === 'INITIATOR' && $doc->id === $this->lastApproved($doc->site_id)?->id; // hanya IRR terakhir per site
+        $ref = $doc && isset(self::REQUIRED[$attachment->file_type]) && $attachment->is_current && request()->user()->role === 'INITIATOR' && $doc->id === $this->lastApproved($doc->site_id)?->id; // hanya IRR terakhir per site
         abort_unless($ref || $attachment->document?->isInvolving(request()->user()), 403);
         AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 
