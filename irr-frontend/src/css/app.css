@@ -5,15 +5,15 @@
 @layer base {
     html { font-size: 100%; }
     body { @apply bg-paper font-sans text-ink antialiased; }
-    :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
+    :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand/50; }
 }
 
 @layer components {
-    .card { @apply rounded-md border border-line bg-white; }
-    .card-title { @apply mb-3 text-base font-semibold; }
+    .card { @apply rounded-xl border border-line bg-white; }
+    .card-title { @apply mb-3 text-base font-semibold tracking-tight; }
     .label { @apply mb-1 block text-sm font-medium text-ink; }
-    .field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm placeholder:text-mute/70 focus:border-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-mute; }
-    .btn { @apply inline-flex items-center justify-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50; }
+    .field { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm placeholder:text-mute/70 focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-mute; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-50; }
     .btn-primary { @apply btn bg-ink text-white hover:bg-black; }
     .btn-brand { @apply btn bg-brand text-white hover:bg-brand-dark; }
     .btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
@@ -23,6 +23,9 @@
     .err { @apply mt-1 text-xs text-brand-dark; }
     .icon-btn { @apply inline-flex h-8 w-8 items-center justify-center rounded-md border border-line text-mute; }
 }
+
+/* Gaya judul ala linear.app: tebal sedang, huruf agak rapat */
+h1.font-bold { font-weight: 600; letter-spacing: -0.6px; }
 
 /* Teks kaya (CKEditor) di tampilan baca */
 .rich p { margin: 0 0 3px; }

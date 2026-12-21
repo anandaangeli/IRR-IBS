@@ -16,18 +16,18 @@ class AuthController extends Controller
         return Inertia::render('Auth/Login', ['login' => request('u')]); // NIK dari tautan email
     }
 
-    // Login memakai NIK atau email; akun nonaktif ditolak
+    // Login memakai NIK saja; akun nonaktif ditolak
     public function login(Request $request)
     {
         // Pesan kolom kosong dibuat berbahasa Indonesia
         $data = $request->validate(
             ['login' => 'required|string', 'password' => 'required|string'],
-            ['login.required' => 'NIK atau email wajib diisi.', 'password.required' => 'Password wajib diisi.'],
+            ['login.required' => 'NIK wajib diisi.', 'password.required' => 'Password wajib diisi.'],
         );
-        $user = User::where('email', $data['login'])->orWhere('nik', $data['login'])->first();
+        $user = User::where('nik', $data['login'])->first();
 
         if (! $user || ! $user->is_active || ! Hash::check($data['password'], $user->password)) {
-            return back()->withErrors(['login' => 'NIK/email atau password salah.'])->onlyInput('login');
+            return back()->withErrors(['login' => 'NIK atau password salah.'])->onlyInput('login');
         }
         // Buat sesi login, lalu ganti ID sesi agar aman dari pencurian sesi
         Auth::login($user, $request->boolean('remember'));

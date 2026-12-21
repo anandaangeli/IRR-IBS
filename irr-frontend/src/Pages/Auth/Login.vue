@@ -36,13 +36,13 @@ const field = (err) => ['w-full rounded-lg border bg-white px-4 py-3 text-base f
 
       <div v-if="wrong" class="mt-4 flex gap-2.5 rounded-lg border border-brand bg-brand-soft p-3 text-brand-dark">
         <AlertCircle class="h-[18px] w-[18px] shrink-0" />
-        <div class="text-xs"><p class="text-sm font-medium">NIK/email atau password salah.</p>Periksa lagi lalu coba ulang. Akun nonaktif juga tidak bisa masuk.</div>
+        <div class="text-xs"><p class="text-sm font-medium">NIK atau password salah.</p>Periksa lagi lalu coba ulang. Akun nonaktif juga tidak bisa masuk.</div>
       </div>
 
       <div class="mt-5 space-y-3.5">
         <div>
-          <label class="mb-1.5 block text-sm font-medium" for="login">NIK atau email</label>
-          <input id="login" v-model="form.login" :autofocus="!props.login" autocomplete="username" placeholder="Masukkan NIK atau email kantor"
+          <label class="mb-1.5 block text-sm font-medium" for="login">NIK</label>
+          <input id="login" v-model="form.login" :autofocus="!props.login" autocomplete="username" placeholder="Masukkan NIK"
             :disabled="form.processing" :class="field(form.errors.login)" @input="form.clearErrors('login')" />
           <p v-if="form.errors.login" class="mt-1.5 flex items-center gap-1.5 text-xs text-brand-dark"><AlertCircle class="h-3.5 w-3.5" />{{ form.errors.login }}</p>
           <p v-else-if="props.login" class="mt-1.5 text-xs text-mute">NIK diisi dari tautan email.</p>

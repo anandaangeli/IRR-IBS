@@ -7,12 +7,21 @@ import ConfirmDelete from './ConfirmDelete.vue';
 const props = defineProps({ matrix: Array, permitId: [String, Number] });
 const emit = defineEmits(['edit', 'remove']);
 const deleting = ref(null);
+const allPermits = ref(false); // centang "hapus juga di semua produk"
 
 const current = computed(() => props.matrix.find((p) => p.permit_id === props.permitId));
 // Satu baris per orang; langkah tanpa orang tetap tampil
 const rows = computed(() => (current.value?.steps ?? []).flatMap((s, n) => (s.items.length
   ? s.items.map((i) => ({ ...i, step: s.label, level: s.level, langkah: s.langkah, no: n + 1 }))
   : [{ id: `kosong-${n}`, step: s.label, level: s.level, langkah: s.langkah, no: n + 1, empty: true }])));
+// Jumlah produk yang punya baris sama persis (orang, level, langkah, masa berlaku) dengan yang mau dihapus
+const sama = computed(() => {
+  const d = deleting.value;
+  if (!d) return 0;
+  const key = (i) => [i.nik, i.type, i.lvl_approval, i.valid_fr, i.valid_to].join('|');
+  return props.matrix.filter((p) => p.steps.some((s) => s.items.some((i) => key(i) === key(d)))).length;
+});
+const askDelete = (r) => { allPermits.value = false; deleting.value = r; };
 const state = { upcoming: 'Belum berlaku', expired: 'Kedaluwarsa' };
 const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${i.valid_to || '…'}` : '-');
 </script>
@@ -39,13 +48,17 @@ const period = (i) => (i.valid_fr || i.valid_to ? `${i.valid_fr || '…'} s/d ${
             <td class="whitespace-nowrap">{{ period(r) }}<span v-if="state[r.state]" class="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{{ state[r.state] }}</span></td>
             <td class="whitespace-nowrap text-right">
               <button class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Ubah" :aria-label="`Ubah ${r.name}`" @click="emit('edit', r)"><Pencil class="h-4 w-4" /></button>
-              <button class="icon-btn ml-1.5 hover:border-brand hover:text-brand" title="Hapus" :aria-label="`Hapus ${r.name}`" @click="deleting = r"><Trash2 class="h-4 w-4" /></button>
+              <button class="icon-btn ml-1.5 hover:border-brand hover:text-brand" title="Hapus" :aria-label="`Hapus ${r.name}`" @click="askDelete(r)"><Trash2 class="h-4 w-4" /></button>
             </td>
           </template>
         </tr>
       </tbody>
     </table>
   </div>
-  <ConfirmDelete v-if="deleting" :name="deleting.name" :note="`akan dihapus dari ${deleting.step}.`" @yes="emit('remove', deleting.id); deleting = null" @no="deleting = null" />
+  <ConfirmDelete v-if="deleting" :name="deleting.name" :note="`akan dihapus dari ${deleting.step}.`" @yes="emit('remove', deleting.id, allPermits); deleting = null" @no="deleting = null">
+    <label v-if="sama > 1" class="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+      <input v-model="allPermits" type="checkbox" class="accent-brand" />Hapus juga di semua produk ({{ sama }} produk)
+    </label>
+  </ConfirmDelete>
   <p v-if="!matrix.length" class="py-10 text-center text-mute">Belum ada produk.</p>
 </template>

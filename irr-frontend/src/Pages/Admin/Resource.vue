@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
@@ -7,6 +7,7 @@ import ApprovalFlow from '../../Components/ApprovalFlow.vue';
 import SearchBar from '../../Components/SearchBar.vue';
 import Pager from '../../Components/Pager.vue';
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
+import vDialog from '../../dialog';
 
 defineOptions({ layout: AppLayout });
 // Satu halaman untuk produk, approval matrix, dan pengguna; kolomnya dari server
@@ -19,12 +20,14 @@ const search = (v) => router.get(`/admin/${props.resource}`, v, { preserveState:
 const permitId = ref(props.matrix?.[0]?.permit_id ?? '');
 watch(() => props.matrix, (m) => { if (m && !m.some((p) => p.permit_id === permitId.value)) permitId.value = m[0]?.permit_id ?? ''; });
 
+// Kata benda di tombol dan pesan; halaman lain tetap memakai teks umum
+const noun = computed(() => (props.resource === 'users' ? ' pengguna' : ''));
 const listFields = computed(() => props.config.fields.filter((f) => f.list));
 const editing = ref(null); // null | 'new' | id
 const confirmDelete = ref(null);
 const blank = () => ({
   ...Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'checkbox' ? true : ''])),
-  ...(props.resource === 'approvals' && { permit_ids: [] }),
+  ...(props.resource === 'approvals' && { permit_ids: [], lvl_approval: 1 }),
 });
 const form = useForm(blank());
 
@@ -42,12 +45,12 @@ const isMatrix = computed(() => props.resource === 'approvals');
 const manyPermits = computed(() => isMatrix.value && editing.value === 'new');
 const permitOptions = computed(() => props.config.fields.find((f) => f.name === 'permit_id')?.options ?? []);
 const formFields = computed(() => (isMatrix.value
-  ? props.config.fields.filter((f) => !['type', 'lvl_approval', ...(manyPermits.value ? ['permit_id'] : [])].includes(f.name))
+  ? props.config.fields.filter((f) => !['permit_id', 'type', 'lvl_approval'].includes(f.name))
   : [...props.config.fields].sort((a, b) => (a.name === 'is_active') - (b.name === 'is_active')))); // saklar Aktif paling bawah
-// Level = jabatan orangnya (Checker 1 / Checker 2 / Approval); Langkah = urutan giliran, hanya dipakai Approval
+// Level = jabatan orangnya (1 = Checker 1, 2 = Checker 2, 3 = Approval), di layar cukup angkanya; Langkah = urutan giliran, hanya dipakai Approval
 const levelOptions = [
-  { v: 'CHECKER1', l: 'Level 1 – Checker 1' }, { v: 'CHECKER2', l: 'Level 2 – Checker 2' },
-  { v: 'APPROVAL', l: 'Level 3 – Approval' },
+  { v: 'CHECKER1', l: 'Level 1' }, { v: 'CHECKER2', l: 'Level 2' },
+  { v: 'APPROVAL', l: 'Level 3' },
 ];
 const pakaiLangkah = computed(() => form.type === 'APPROVAL');
 // Checker selalu langkah 1; Approval default langkah 1 kalau belum diisi
@@ -58,13 +61,33 @@ const bagian = {
   approvals: { nik: 'Orang yang bertugas', valid_fr: 'Masa berlaku (kosongkan kalau berlaku terus)' },
   users: { nik: 'Data diri', department: 'Akses akun' },
 }[props.resource] ?? {};
-const lebar = (f) => ['textarea', 'checkbox', 'password'].includes(f.type) || (props.resource === 'users' && f.name === 'email');
+const lebar = (f) => ['textarea', 'checkbox', 'password'].includes(f.type) || (isMatrix.value && f.name === 'nik') || (props.resource === 'users' && f.name === 'email');
 // Password hanya wajib saat menambah
 const wajib = (f) => (f.type === 'password' ? editing.value === 'new' : f.required);
-const done = { preserveScroll: true, onSuccess: () => (editing.value = null) };
+// Tutup form; kalau isian sudah diubah, tanya dulu
+const confirmClose = ref(false);
+const close = () => { if (form.isDirty) confirmClose.value = true; else editing.value = null; };
+const discard = () => { confirmClose.value = false; editing.value = null; };
+// Peringatan browser kalau halaman dimuat ulang/ditutup saat isian belum disimpan
+const warn = (e) => { if (editing.value && form.isDirty) e.preventDefault(); };
+onMounted(() => window.addEventListener('beforeunload', warn));
+onUnmounted(() => window.removeEventListener('beforeunload', warn));
+// Gagal simpan: pindahkan kursor ke kolom error pertama
+const formEl = ref(null);
+const toError = () => nextTick(() => formEl.value?.querySelector('[aria-invalid="true"]')?.focus());
+// Atribut aksesibilitas tiap kolom: wajib diisi dan sambungan ke pesan error
+const a11y = (name, required) => ({
+  name, 'aria-required': required ? 'true' : undefined,
+  'aria-invalid': form.errors[name] ? 'true' : undefined, 'aria-describedby': form.errors[name] ? `err-${name}` : undefined,
+});
+const done = { preserveScroll: true, onSuccess: () => (editing.value = null), onError: toError };
 const save = () => (editing.value === 'new' ? form.post(`/admin/${props.resource}`, done) : form.put(`/admin/${props.resource}/${editing.value}`, done));
 const removing = ref(false);
-const remove = (id) => router.delete(`/admin/${props.resource}/${id}`, { preserveScroll: true, onStart: () => (removing.value = true), onFinish: () => { removing.value = false; confirmDelete.value = null; } });
+const remove = (id, allPermits) => router.delete(`/admin/${props.resource}/${id}${allPermits ? '?all_permits=1' : ''}`, { preserveScroll: true, onStart: () => (removing.value = true), onFinish: () => { removing.value = false; confirmDelete.value = null; } });
+// Delegasi yang masa berlakunya sudah lewat (semua produk), bisa dihapus sekaligus
+const expired = computed(() => (props.matrix ?? []).flatMap((p) => p.steps.flatMap((s) => s.items.filter((i) => i.state === 'expired'))));
+const confirmExpired = ref(false);
+const removeExpired = () => router.delete('/admin/approvals/expired', { preserveScroll: true, onStart: () => (removing.value = true), onFinish: () => { removing.value = false; confirmExpired.value = false; } });
 // Nama data yang mau dihapus, tampil di popup
 const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDelete.value));
 </script>
@@ -76,15 +99,16 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
       <h1 class="mt-0.5 text-2xl font-bold">{{ config.title }}</h1>
       <p v-if="config.hint" class="text-sm text-mute">{{ config.hint }}</p>
     </div>
-    <button class="btn-brand rounded-lg" :disabled="matrix && !matrix.length" @click="matrix ? addFor(permitId) : open(null)"><Plus class="h-4 w-4" />Tambah</button>
+    <button class="btn-brand rounded-lg" :disabled="matrix && !matrix.length" @click="matrix ? addFor(permitId) : open(null)"><Plus class="h-4 w-4" />Tambah{{ noun }}</button>
   </div>
 
-  <div class="mb-4 rounded-lg bg-paper p-3">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-paper p-3">
     <!-- approval matrix cukup pilih produk, tanpa pencarian -->
     <select v-if="matrix" v-model="permitId" aria-label="Produk" class="field !w-auto">
       <option v-for="p in matrix" :key="p.permit_id" :value="p.permit_id">{{ p.permit_desc }} ({{ p.permit_id }})</option>
     </select>
     <SearchBar v-else :key="resource" :q="filters.q" :by="filters.by" :options="searchBy" :selects="selects" :values="filters" @search="search" />
+    <button v-if="expired.length" type="button" class="btn-ghost rounded-lg" @click="confirmExpired = true"><Trash2 class="h-4 w-4" />Hapus delegasi kedaluwarsa ({{ expired.length }})</button>
   </div>
   <div v-if="$page.props.errors.delete" role="alert" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">{{ $page.props.errors.delete }}</div>
 
@@ -98,55 +122,67 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
       </thead>
       <tbody class="divide-y divide-line">
         <tr v-for="row in rows.data" :key="row.id" class="[&>td]:px-4 [&>td]:py-2 hover:bg-paper">
-          <td v-for="f in listFields" :key="f.name">
+          <td v-for="f in listFields" :key="f.name" :class="f.name === 'nik' && 'tabular-nums'">
             <span v-if="f.type === 'checkbox'" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="row[f.name] ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ row[f.name] ? 'Ya' : 'Tidak' }}</span>
             <template v-else>{{ row[f.name] ?? '-' }}</template>
           </td>
           <td class="whitespace-nowrap text-right">
-            <button class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Ubah" aria-label="Ubah" @click="open(row)"><Pencil class="h-4 w-4" /></button>
-            <button v-if="config.deletable" class="icon-btn ml-1.5 hover:border-brand hover:text-brand" title="Hapus" aria-label="Hapus" @click="confirmDelete = row.id"><Trash2 class="h-4 w-4" /></button>
+            <button class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Ubah" :aria-label="`Ubah ${row.name || row.permit_id}`" @click="open(row)"><Pencil class="h-4 w-4" /></button>
+            <button v-if="config.deletable" class="icon-btn ml-1.5 hover:border-brand hover:text-brand" title="Hapus" :aria-label="`Hapus ${row.name || row.permit_id}`" @click="confirmDelete = row.id"><Trash2 class="h-4 w-4" /></button>
           </td>
         </tr>
-        <tr v-if="!rows.data.length"><td :colspan="listFields.length + 1" class="px-4 py-10 text-center text-mute">{{ filtered ? 'Tidak ada data yang cocok.' : 'Belum ada data. Klik Tambah untuk memulai.' }}</td></tr>
+        <tr v-if="!rows.data.length"><td :colspan="listFields.length + 1" class="px-4 py-10 text-center text-mute">{{ filtered ? `Tidak ada${noun || ' data'} yang cocok. Ubah kata kunci atau filternya.` : `Belum ada${noun || ' data'}. Klik Tambah${noun} untuk memulai.` }}</td></tr>
       </tbody>
     </table>
   </div>
   <Pager v-if="!matrix" :page="rows" unit="data" />
 
-  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" :busy="removing" @yes="remove(deleting.id)" @no="confirmDelete = null" />
+  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" :busy="removing" :yes="noun ? `Hapus${noun}` : undefined" @yes="remove(deleting.id)" @no="confirmDelete = null" />
+
+  <ConfirmDelete v-if="confirmExpired" :name="`${expired.length} delegasi kedaluwarsa`" note="di semua produk akan dihapus dan tidak bisa dikembalikan." :busy="removing" @yes="removeExpired" @no="confirmExpired = false" />
+
+  <ConfirmDelete v-if="confirmClose" title="Buang isian?" name="Perubahan" note="yang belum disimpan akan hilang." yes="Buang isian" :icon="X" @yes="discard" @no="confirmClose = false" />
 
   <!-- popup tambah / ubah -->
-  <div v-if="editing" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm" @click.self="editing = null">
-    <form class="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-lg bg-white shadow-2xl" role="dialog" aria-modal="true" @submit.prevent="save" @keydown.esc="editing = null">
+  <div v-if="editing" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm" @click.self="close">
+    <form ref="formEl" v-dialog="close" class="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-lg bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="judul-form" @submit.prevent="save">
       <div class="flex items-center gap-3 border-b border-line px-5 py-4">
         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><component :is="editing === 'new' ? Plus : Pencil" class="h-[18px] w-[18px]" /></span>
         <div class="min-w-0 flex-1">
-          <h3 class="font-semibold leading-tight">{{ editing === 'new' ? 'Tambah' : 'Ubah' }} {{ config.title.toLowerCase() }}</h3>
+          <h2 id="judul-form" class="font-semibold leading-tight">{{ editing === 'new' ? 'Tambah' : 'Ubah' }} {{ config.title.toLowerCase() }}</h2>
           <p class="text-xs text-mute">Kolom bertanda <span class="text-brand">*</span> wajib diisi.</p>
         </div>
-        <button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="editing = null"><X class="h-4 w-4" /></button>
+        <button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="close"><X class="h-4 w-4" /></button>
       </div>
 
-      <div class="grid gap-4 overflow-y-auto p-5 sm:grid-cols-2">
-        <fieldset v-if="manyPermits" class="sm:col-span-2">
-          <legend class="label">Produk <span class="text-brand">*</span></legend>
-          <div class="flex flex-wrap gap-2">
-            <label v-for="p in permitOptions" :key="p" class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft"><input v-model="form.permit_ids" type="checkbox" :value="p" class="accent-brand" />{{ p }}</label>
-          </div>
-          <p v-if="form.errors.permit_ids" class="err">{{ form.errors.permit_ids }}</p>
-        </fieldset>
+      <div class="grid gap-4 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+        <!-- approval matrix: produk dulu, lalu level dan langkah -->
         <template v-if="isMatrix">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-mute sm:col-span-2">Produk dan giliran</p>
+          <fieldset v-if="manyPermits" class="sm:col-span-2">
+            <legend class="label">Produk <span class="text-brand">*</span></legend>
+            <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <label v-for="p in permitOptions" :key="p" class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft"><input v-model="form.permit_ids" type="checkbox" :value="p" v-bind="a11y('permit_ids')" class="accent-brand" />{{ p }}</label>
+            </div>
+            <p v-if="form.errors.permit_ids" id="err-permit_ids" class="err">{{ form.errors.permit_ids }}</p>
+          </fieldset>
+          <div v-else class="sm:col-span-2">
+            <label class="label" for="f-permit">Produk <span class="text-brand">*</span></label>
+            <select id="f-permit" v-model="form.permit_id" v-bind="a11y('permit_id', true)" class="field"><option value="">Pilih</option><option v-for="p in permitOptions" :key="p" :value="p">{{ p }}</option></select>
+            <p v-if="form.errors.permit_id" id="err-permit_id" class="err">{{ form.errors.permit_id }}</p>
+          </div>
           <div :class="!pakaiLangkah && 'sm:col-span-2'">
             <label class="label" for="f-level">Level <span class="text-brand">*</span></label>
-            <select id="f-level" v-model="form.type" class="field"><option value="">Pilih</option><option v-for="o in levelOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
-            <p v-if="form.errors.type" class="err">{{ form.errors.type }}</p>
+            <select id="f-level" v-model="form.type" v-bind="a11y('type', true)" class="field"><option value="">Pilih</option><option v-for="o in levelOptions" :key="o.v" :value="o.v">{{ o.l }}</option></select>
+            <p v-if="form.errors.type" id="err-type" class="err">{{ form.errors.type }}</p>
           </div>
           <div v-if="pakaiLangkah">
             <label class="label" for="f-langkah">Langkah <span class="text-brand">*</span></label>
-            <input id="f-langkah" v-model="form.lvl_approval" type="number" min="1" class="field" />
-            <p class="mt-1 text-xs text-mute">Urutan giliran approval: 1 dulu, baru 2, dan seterusnya.</p>
-            <p v-if="form.errors.lvl_approval" class="err">{{ form.errors.lvl_approval }}</p>
+            <input id="f-langkah" v-model="form.lvl_approval" v-bind="a11y('lvl_approval', true)" type="number" min="1" class="field" />
+            <p v-if="form.errors.lvl_approval" id="err-lvl_approval" class="err">{{ form.errors.lvl_approval }}</p>
           </div>
+          <!-- keterangan selebar form supaya dua kolom di atas tetap sejajar -->
+          <p v-if="pakaiLangkah" class="-mt-2 text-xs text-mute sm:col-span-2">Langkah adalah urutan giliran approval: 1 dulu, baru 2, dan seterusnya.</p>
         </template>
         <template v-for="f in formFields" :key="f.name">
         <!-- judul bagian -->
@@ -160,20 +196,20 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
           </label>
           <template v-else>
             <label class="label" :for="`f-${f.name}`">{{ f.label }}
-              <span v-if="wajib(f)" class="text-brand">*</span><span v-else class="font-normal text-mute">(opsional)</span></label>
-            <select v-if="f.type === 'select'" :id="`f-${f.name}`" v-model="form[f.name]" class="field"><option value="">Pilih</option><option v-for="o in f.options" :key="o" :value="o">{{ o }}</option></select>
-            <textarea v-else-if="f.type === 'textarea'" :id="`f-${f.name}`" v-model="form[f.name]" :placeholder="f.placeholder" rows="3" class="field" />
-            <input v-else :id="`f-${f.name}`" v-model="form[f.name]" :type="f.type" :placeholder="f.placeholder" :autocomplete="f.type === 'password' ? 'new-password' : 'off'" class="field" />
+              <span v-if="wajib(f)" class="text-brand" aria-hidden="true">*</span><span v-else class="font-normal text-mute">(opsional)</span></label>
+            <select v-if="f.type === 'select'" :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" class="field"><option value="">Pilih {{ f.label.toLowerCase() }}</option><option v-for="o in f.options" :key="o" :value="o">{{ o }}</option></select>
+            <textarea v-else-if="f.type === 'textarea'" :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" :placeholder="f.placeholder" rows="3" class="field" />
+            <input v-else :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" :spellcheck="f.type === 'email' || f.name === 'nik' ? 'false' : undefined" :type="f.type" :placeholder="f.placeholder" :autocomplete="f.type === 'password' ? 'new-password' : 'off'" class="field" />
           </template>
-          <p v-if="f.type === 'password' && editing !== 'new'" class="mt-1 text-xs text-mute">Kosongkan kalau tidak ingin diubah.</p>
-          <p v-if="form.errors[f.name]" class="err">{{ form.errors[f.name] }}</p>
+          <p v-if="f.type === 'password' && editing !== 'new'" class="mt-1 text-xs text-mute">Kosongkan kalau password tidak diganti.</p>
+          <p v-if="form.errors[f.name]" :id="`err-${f.name}`" class="err">{{ form.errors[f.name] }}</p>
         </div>
         </template>
       </div>
 
       <div class="flex justify-end gap-2 border-t border-line bg-paper px-5 py-3">
-        <button type="button" class="btn-ghost rounded-lg" @click="editing = null">Batal</button>
-        <button :disabled="form.processing" class="btn-brand rounded-lg"><Check class="h-4 w-4" />{{ form.processing ? 'Menyimpan…' : 'Simpan' }}</button>
+        <button type="button" class="btn-ghost rounded-lg" @click="close">Batal</button>
+        <button :disabled="form.processing" class="btn-brand rounded-lg"><Check class="h-4 w-4" />{{ form.processing ? 'Menyimpan…' : `Simpan${noun}` }}</button>
       </div>
     </form>
   </div>

@@ -12,6 +12,16 @@ class User extends Authenticatable
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
 
+    // Email diganti di menu Pengguna => alamat notifikasi di approval matrix ikut berganti
+    protected static function booted(): void
+    {
+        static::updated(function ($u) {
+            if ($u->wasChanged('email')) {
+                ApprovalConfig::where('nik', $u->nik)->update(['email_approval' => $u->email]);
+            }
+        });
+    }
+
     /**
      * Kolom yang boleh diisi sekaligus (mass assignment).
      *

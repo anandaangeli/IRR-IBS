@@ -12,7 +12,7 @@ const initials = computed(() => user.value.name.split(' ').map((w) => w[0]).slic
 // Menu per peran: [judul grup, [label, alamat, ikon]]
 const menu = computed(() => (user.value.role === 'ADMIN'
   ? [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Laporan', '/reports', 'laporan']]],
-     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Hak akses peran', '/admin/permissions', 'approval'], ['Pengguna', '/admin/users', 'pengguna']]]]
+     ['Admin', [['Pengaturan alur', '/admin/settings', 'alur'], ['Produk', '/admin/permits', 'produk'], ['Approval matrix', '/admin/approvals', 'approval'], ['Hak akses peran', '/admin/permissions', 'akses'], ['Pengguna', '/admin/users', 'pengguna']]]]
   : [['Utama', [['Dashboard', '/dashboard', 'dashboard'], ['Antrean saya', '/inbox', 'antrean'], ['Dokumen IRR', '/documents', 'dokumen']]]]));
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
@@ -83,9 +83,9 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
       </div>
 
       <!-- profil + tombol keluar -->
-      <div class="rounded-xl border border-line bg-white p-2.5 shadow-sm">
+      <div class="rounded-xl border border-line bg-white p-2.5">
         <div class="flex items-center gap-2.5">
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ED1C24] to-[#BE131A] text-xs font-medium text-white">{{ initials }}</span>
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand text-xs font-medium text-white">{{ initials }}</span>
           <span class="min-w-0 flex-1 leading-tight"><span class="block truncate text-sm font-medium">{{ user.name }}</span><span class="block text-xs text-mute">{{ roleLabel[user.role] }}</span></span>
         </div>
         <button class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-brand/30 bg-brand-soft py-2 text-sm font-medium text-brand-dark hover:border-brand hover:bg-brand hover:text-white" @click="router.post('/logout')">
@@ -119,7 +119,8 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 
       <!-- scroll-region: posisi scroll diatur Inertia saat pindah halaman -->
       <main scroll-region class="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6">
-        <div v-if="page.props.flash.success" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div>
+        <!-- wadah selalu ada supaya pesan sukses terbaca pembaca layar -->
+        <div role="status"><div v-if="page.props.flash.success" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div></div>
         <slot />
       </main>
     </div>
@@ -138,6 +139,6 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 <style scoped>
 .nav-item { @apply flex items-center gap-2.5 rounded-[10px] border border-transparent py-1.5 pl-1.5 pr-2.5 text-sm font-medium text-mute hover:text-ink; }
 .nav-tile { @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white; }
-.nav-active { @apply border-line bg-white text-ink shadow-sm; }
-.nav-active .nav-tile { @apply border-brand bg-brand text-white shadow-md shadow-brand/30; }
+.nav-active { @apply border-line bg-white text-ink; }
+.nav-active .nav-tile { @apply border-brand bg-brand text-white; }
 </style>

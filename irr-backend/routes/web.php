@@ -56,6 +56,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/history/zip', [Report::class, 'historyZip']);
         Route::get('/permissions', [AdminController::class, 'permissions']);
         Route::put('/permissions', [AdminController::class, 'savePermissions']);
+        // Hapus semua delegasi kedaluwarsa; juga harus di atas /{resource}/{id}
+        Route::delete('/approvals/expired', [AdminController::class, 'destroyExpired']);
         Route::get('/{resource}', [AdminController::class, 'index']);
         Route::post('/{resource}', [AdminController::class, 'store']);
         Route::put('/{resource}/{id}', [AdminController::class, 'update']);

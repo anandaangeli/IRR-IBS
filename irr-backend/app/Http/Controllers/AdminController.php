@@ -45,16 +45,35 @@ class AdminController extends Controller
                 'hint' => 'Kode produk (3 huruf) dipakai pada nomor dokumen. Perubahan hanya berlaku untuk dokumen baru.',
                 'fields' => [$f('permit_id', 'Permit ID', 'text', ['list' => 1, 'placeholder' => 'Contoh: CMP']), $f('permit_desc', 'Deskripsi', 'text', ['list' => 1, 'placeholder' => 'Contoh: Colocation Mini Pod']), $f('product_code', 'Kode produk (3 huruf)', 'text', ['list' => 1, 'placeholder' => 'Contoh: CMP (huruf besar)']), $f('is_active', 'Aktif', 'checkbox', ['list' => 1])],
                 'rules' => ['permit_id' => ['required', 'string', 'max:50', Rule::unique('master_permits', 'permit_id')->ignore($id)], 'permit_desc' => 'required|string|max:255', 'product_code' => ['required', 'regex:/^[A-Z]{3}$/'], 'is_active' => 'boolean'],
+                'messages' => [
+                    'required' => ':Attribute wajib diisi.',
+                    'permit_id.unique' => 'Permit ID ini sudah dipakai produk lain.',
+                    'product_code.regex' => 'Kode produk harus 3 huruf besar. Contoh: CMP.',
+                    'max' => ':Attribute maksimal :max karakter.',
+                ],
+                'attributes' => ['permit_id' => 'Permit ID', 'permit_desc' => 'deskripsi', 'product_code' => 'kode produk'],
                 'inUse' => fn ($m) => IrrDocument::withTrashed()->where('permit_id', $m->permit_id)->exists(),
             ],
             'approvals' => [
                 'model' => ApprovalConfig::class, 'title' => 'Approval matrix', 'search' => ['permit_id', 'nik', 'email_approval'], 'order' => 'permit_id',
-                'hint' => 'Level = jabatan (1 Checker 1, 2 Checker 2, 3 Approval). Langkah = urutan giliran approval. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
+                'hint' => 'Level = jabatan (1 sampai 3). Langkah = urutan giliran approval. Untuk delegasi cuti, tambahkan baris pengganti dengan masa berlaku (dari-sampai) tanpa menghapus baris asli.',
                 'fields' => [$f('permit_id', 'Permit', 'select', ['list' => 1, 'options' => MasterPermit::orderBy('permit_id')->pluck('permit_id')->all()]),
                     $f('type', 'Level', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL']]), $f('lvl_approval', 'Langkah', 'number', ['list' => 1]),
-                    $f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111002']), $f('email_approval', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
+                    $f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111002']), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
                 'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL', 'lvl_approval' => 'required|integer|min:1',
-                    'nik' => 'required|exists:users,nik', 'email_approval' => 'required|email', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
+                    'nik' => 'required|exists:users,nik', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
+                'messages' => [
+                    'required' => ':Attribute wajib diisi.',
+                    'permit_ids.required' => 'Pilih minimal satu produk.',
+                    'exists' => 'Pilih :attribute dari daftar.',
+                    'in' => 'Pilih :attribute dari daftar.',
+                    'nik.exists' => 'NIK ini belum terdaftar. Tambahkan dulu di menu Pengguna.',
+                    'integer' => 'Langkah harus berupa angka bulat.',
+                    'lvl_approval.min' => 'Langkah paling kecil 1.',
+                    'date' => ':Attribute belum berupa tanggal yang benar.',
+                    'valid_to.after_or_equal' => 'Tanggal sampai tidak boleh sebelum tanggal mulai.',
+                ],
+                'attributes' => ['permit_id' => 'produk', 'permit_ids' => 'produk', 'permit_ids.*' => 'produk', 'type' => 'level', 'lvl_approval' => 'langkah', 'nik' => 'NIK', 'valid_fr' => 'tanggal mulai', 'valid_to' => 'tanggal sampai'],
             ],
             'users' => [
                 'model' => User::class, 'title' => 'Pengguna', 'search' => ['nik', 'name', 'email'], 'order' => 'nik',
@@ -64,13 +83,25 @@ class AdminController extends Controller
                     || IrrAttachment::where('uploaded_by', $u->id)->exists()
                     || IrrApprovalHistory::where('user_id', $u->id)->exists()
                     || ApprovalConfig::where('nik', $u->nik)->exists(),
-                'inUseMessage' => 'Pengguna ini tidak bisa dihapus karena sudah dipakai di dokumen atau approval matrix, atau itu akunmu sendiri. Nonaktifkan saja.',
+                'inUseMessage' => 'Pengguna ini tidak bisa dihapus: sudah dipakai di dokumen atau approval matrix, atau ini akunmu sendiri. Matikan saklar Aktif saja.',
+                'noun' => 'Pengguna',
+                // Pesan error berbahasa Indonesia beserta cara memperbaikinya
+                'messages' => [
+                    'required' => ':Attribute wajib diisi.',
+                    'email.email' => 'Format email belum benar. Contoh: nama@ibsmulti.com.',
+                    'nik.unique' => 'NIK ini sudah dipakai pengguna lain.',
+                    'email.unique' => 'Email ini sudah dipakai pengguna lain.',
+                    'password.min' => 'Password minimal :min karakter.',
+                    'max' => ':Attribute maksimal :max karakter.',
+                    'in' => 'Pilih :attribute dari daftar.',
+                ],
+                'attributes' => ['nik' => 'NIK', 'name' => 'nama', 'email' => 'email', 'department' => 'departemen', 'role' => 'peran', 'password' => 'password'],
                 // Dropdown penyaring: [kolom, label pilihan kosong, [[nilai, teks]]]
                 'selects' => [
                     ['department', 'Semua departemen', array_map(fn ($v) => [$v, $v], self::DEPARTMENTS)],
                     ['is_active', 'Semua status', [['1', 'Aktif'], ['0', 'Nonaktif']]],
                 ],
-                'hint' => 'Hanya pengguna yang belum pernah dipakai yang bisa dihapus; selain itu nonaktifkan saja. Kosongkan password saat mengedit bila tidak diubah.',
+                'hint' => 'Pengguna yang sudah pernah dipakai tidak bisa dihapus. Matikan saklar Aktif saja.',
                 'fields' => [$f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111009']), $f('name', 'Nama', 'text', ['list' => 1, 'placeholder' => 'Contoh: Ananda Angeli']), $f('email', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']),
                     $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
                     $f('is_active', 'Aktif', 'checkbox', ['list' => 1]), $f('password', 'Password', 'password', ['placeholder' => 'Minimal 8 karakter'])],
@@ -109,8 +140,8 @@ class AdminController extends Controller
         return Inertia::render('Admin/Resource', [
             'resource' => $resource, 'filters' => $r->only('q', 'by', ...$selects->pluck(0)), 'rows' => $rows,
             'selects' => $selects->all(),
-            // Halaman yang punya dropdown penyaring tidak perlu pilihan "cari berdasarkan kolom"
-            'searchBy' => $selects->isNotEmpty() ? null : collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
+            // Pilihan "cari berdasarkan kolom" tidak dipakai di produk dan di halaman yang punya dropdown penyaring
+            'searchBy' => $resource === 'permits' || $selects->isNotEmpty() ? null : collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
             'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
             // Wajib/opsional di form mengikuti aturan validasi
             'config' => ['title' => $d['title'], 'hint' => $d['hint'] ?? null, 'fields' => array_map(fn ($f) => $f + ['required' => in_array('required', (array) (is_string($rule = $d['rules'][$f['name']] ?? []) ? explode('|', $rule) : $rule), true)], $d['fields']), 'deletable' => $d['deletable'] ?? true],
@@ -173,10 +204,10 @@ class AdminController extends Controller
                 $add = function (string $label, string $role, $rows, string $level, ?int $langkah = null) use (&$steps, $item) {
                     $steps[] = ['label' => $label, 'role' => $role, 'level' => $level, 'langkah' => $langkah, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
                 };
-                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'), 'Level 1 – Checker 1');
-                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'), 'Level 2 – Checker 2');
+                $add('Checker 1', 'Memeriksa dokumen setelah diajukan Initiator', $all->where('type', 'CHECKER1'), 'Level 1');
+                $add('Checker 2', 'Memeriksa lanjutan dan memberi paraf sebelum approval', $all->where('type', 'CHECKER2'), 'Level 2');
                 foreach ($all->where('type', 'APPROVAL')->groupBy('lvl_approval')->sortKeys() as $lvl => $rows) {
-                    $add("Approval langkah {$lvl}", 'Menyetujui dokumen; langkah berikutnya menunggu langkah ini selesai', $rows, 'Level 3 – Approval', (int) $lvl);
+                    $add("Approval langkah {$lvl}", 'Menyetujui dokumen; langkah berikutnya menunggu langkah ini selesai', $rows, 'Level 3', (int) $lvl);
                 }
 
                 return ['permit_id' => $p->permit_id, 'permit_desc' => $p->permit_desc, 'steps' => $steps];
@@ -190,18 +221,18 @@ class AdminController extends Controller
         if ($resource === 'approvals' && $r->has('permit_ids')) {
             return $this->storeApprovals($r, $d);
         }
-        $data = $r->validate($d['rules']);
+        $data = $r->validate($d['rules'], $d['messages'] ?? [], $d['attributes'] ?? []);
         $m = $d['model']::create($data);
         AuditLogService::record('MASTER_DATA', "Tambah {$d['title']} #{$m->id}", null, null, collect($data)->except('password')->all());
 
-        return back()->with('success', 'Data ditambahkan.');
+        return back()->with('success', ($d['noun'] ?? 'Data').' ditambahkan.');
     }
 
     // Tambah satu orang ke beberapa produk sekaligus; baris yang sudah persis ada dilewati
     private function storeApprovals(Request $r, array $d)
     {
         $rules = collect($d['rules'])->except('permit_id')->all();
-        $data = $r->validate($rules + ['permit_ids' => 'required|array|min:1', 'permit_ids.*' => 'distinct|exists:master_permits,permit_id']);
+        $data = $r->validate($rules + ['permit_ids' => 'required|array|min:1', 'permit_ids.*' => 'distinct|exists:master_permits,permit_id'], $d['messages'], $d['attributes']);
         $row = collect($data)->except('permit_ids')->all();
 
         $added = 0;
@@ -227,7 +258,7 @@ class AdminController extends Controller
     {
         $d = $this->def($resource, $id);
         $m = $d['model']::findOrFail($id);
-        $data = $r->validate($d['rules']);
+        $data = $r->validate($d['rules'], $d['messages'] ?? [], $d['attributes'] ?? []);
         if (array_key_exists('password', $data) && ! $data['password']) {
             unset($data['password']); // kosong = tidak diubah
         }
@@ -235,7 +266,7 @@ class AdminController extends Controller
         $m->update($data);
         AuditLogService::record('MASTER_DATA', "Ubah {$d['title']} #{$id}", null, $old, collect($data)->except('password')->all());
 
-        return back()->with('success', 'Data disimpan.');
+        return back()->with('success', ($d['noun'] ?? 'Data').' disimpan.');
     }
 
     // Hapus data, kecuali sudah dipakai dokumen atau resource tidak boleh dihapus
@@ -247,10 +278,31 @@ class AdminController extends Controller
         if (isset($d['inUse']) && $d['inUse']($m)) {
             return back()->withErrors(['delete' => $d['inUseMessage'] ?? 'Data sudah dipakai dokumen, tidak bisa dihapus. Untuk produk, nonaktifkan saja.']);
         }
-        $m->delete();
-        AuditLogService::record('MASTER_DATA', "Hapus {$d['title']} #{$id}", null, $m->toArray(), null);
+        $rows = collect([$m]);
+        // Approval matrix bisa sekalian dihapus di semua produk: orang, level, langkah, dan masa berlaku yang sama
+        if ($resource === 'approvals' && request()->boolean('all_permits')) {
+            $rows = ApprovalConfig::where($m->only('nik', 'type', 'lvl_approval'))->get()
+                ->filter(fn ($c) => $c->valid_fr?->toDateString() === $m->valid_fr?->toDateString()
+                    && $c->valid_to?->toDateString() === $m->valid_to?->toDateString());
+        }
+        foreach ($rows as $row) {
+            $row->delete();
+            AuditLogService::record('MASTER_DATA', "Hapus {$d['title']} #{$row->id}", null, $row->toArray(), null);
+        }
 
-        return back()->with('success', 'Data dihapus.');
+        return back()->with('success', $rows->count() > 1 ? "Dihapus dari {$rows->count()} produk." : ($d['noun'] ?? 'Data').' dihapus.');
+    }
+
+    // Hapus sekaligus semua baris approval matrix yang masa berlakunya sudah lewat, di semua produk
+    public function destroyExpired()
+    {
+        $rows = ApprovalConfig::whereDate('valid_to', '<', today())->get();
+        foreach ($rows as $m) {
+            $m->delete();
+            AuditLogService::record('MASTER_DATA', "Hapus Approval matrix #{$m->id}", null, $m->toArray(), null);
+        }
+
+        return back()->with('success', "{$rows->count()} delegasi kedaluwarsa dihapus.");
     }
 
     // Daftar dokumen yang sudah dihapus (soft delete), terbaru di atas

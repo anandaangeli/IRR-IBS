@@ -26,7 +26,7 @@ watch(text, (v) => { if (!v.trim()) search(); });
       <option value="">{{ all }}</option>
       <option v-for="[v, l] in opts" :key="v" :value="v">{{ l }}</option>
     </select>
-    <input v-model="text" type="search" aria-label="Kata kunci" placeholder="Ketik kata kunci..." class="field !w-64" />
+    <input v-model="text" type="search" aria-label="Kata kunci" placeholder="Ketik kata kunci…" autocomplete="off" class="field !w-64" />
     <button type="submit" class="btn-brand"><Search class="h-4 w-4" />Cari</button>
   </form>
 </template>

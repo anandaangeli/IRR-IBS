@@ -10,14 +10,15 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_login_by_nik_and_email_then_dashboard(): void
+    public function test_login_by_nik_then_dashboard(): void
     {
         $this->seed(DatabaseSeeder::class);
         $this->get('/dashboard')->assertRedirect('/login');
         $this->post('/login', ['login' => '111001', 'password' => 'wrong'])->assertSessionHasErrors('login');
         $this->post('/login', ['login' => '111001', 'password' => 'password'])->assertRedirect('/dashboard');
         $this->post('/logout');
-        $this->post('/login', ['login' => 'approver1@ibs.id', 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->post('/login', ['login' => 'approver1@ibs.id', 'password' => 'password'])->assertSessionHasErrors('login'); // email tidak bisa dipakai masuk
+        $this->post('/login', ['login' => '111004', 'password' => 'password'])->assertRedirect('/dashboard');
         $this->get('/dashboard')->assertOk()->assertInertia(fn ($p) => $p->component('Dashboard')->has('kpi.mine')->where('auth.user.nik', '111004'));
     }
 
@@ -26,10 +27,10 @@ class AuthTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         // Kolom kosong: tiap kolom punya pesan sendiri
         $this->post('/login', ['login' => '', 'password' => ''])->assertSessionHasErrors([
-            'login' => 'NIK atau email wajib diisi.',
+            'login' => 'NIK wajib diisi.',
             'password' => 'Password wajib diisi.',
         ]);
-        $this->post('/login', ['login' => '111001', 'password' => 'wrong'])->assertSessionHasErrors(['login' => 'NIK/email atau password salah.']);
+        $this->post('/login', ['login' => '111001', 'password' => 'wrong'])->assertSessionHasErrors(['login' => 'NIK atau password salah.']);
         $this->assertGuest();
     }
 

@@ -81,6 +81,73 @@ class AdminTest extends TestCase
         $this->get('/admin/users')->assertForbidden();
     }
 
+    public function test_email_matrix_mengikuti_data_pengguna(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $this->post('/admin/approvals', ['permit_ids' => ['IBC'], 'type' => 'APPROVAL', 'lvl_approval' => 7, 'nik' => '111000'])->assertSessionHasNoErrors();
+        $row = \App\Models\ApprovalConfig::where('lvl_approval', 7)->first();
+        $user = User::where('nik', '111000')->first();
+        $this->assertSame($user->email, $row->email_approval);
+
+        $user->update(['email' => 'ganti@ibs.id']);
+        $this->assertSame('ganti@ibs.id', $row->fresh()->email_approval);
+    }
+
+    public function test_pesan_error_pengguna_berbahasa_indonesia(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000')->post('/admin/users', ['nik' => '111000', 'email' => 'salah', 'password' => '123'])->assertSessionHasErrors([
+            'nik' => 'NIK ini sudah dipakai pengguna lain.',
+            'name' => 'Nama wajib diisi.',
+            'email' => 'Format email belum benar. Contoh: nama@ibsmulti.com.',
+            'password' => 'Password minimal 8 karakter.',
+        ]);
+    }
+
+    public function test_pesan_error_produk_dan_matrix_berbahasa_indonesia(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000')->post('/admin/permits', ['product_code' => 'ab'])->assertSessionHasErrors([
+            'permit_id' => 'Permit ID wajib diisi.',
+            'product_code' => 'Kode produk harus 3 huruf besar. Contoh: CMP.',
+        ]);
+        $this->post('/admin/approvals', ['permit_ids' => [], 'type' => 'APPROVAL', 'lvl_approval' => 0, 'nik' => '000000', 'valid_fr' => '2026-12-31', 'valid_to' => '2026-12-01'])->assertSessionHasErrors([
+            'permit_ids' => 'Pilih minimal satu produk.',
+            'lvl_approval' => 'Langkah paling kecil 1.',
+            'nik' => 'NIK ini belum terdaftar. Tambahkan dulu di menu Pengguna.',
+            'valid_to' => 'Tanggal sampai tidak boleh sebelum tanggal mulai.',
+        ]);
+    }
+
+    public function test_hapus_semua_delegasi_kedaluwarsa(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $base = \App\Models\ApprovalConfig::count();
+        $row = ['type' => 'APPROVAL', 'lvl_approval' => 1, 'nik' => '111000', 'email_approval' => 'a@ibs.id'];
+        $this->post('/admin/approvals', $row + ['permit_ids' => ['IBC'], 'valid_to' => today()->subDay()->toDateString()]);
+        $this->post('/admin/approvals', $row + ['permit_ids' => ['IBC'], 'valid_to' => today()->toDateString()]); // hari ini masih berlaku
+
+        $this->delete('/admin/approvals/expired')->assertSessionHas('success');
+        $this->assertSame($base + 1, \App\Models\ApprovalConfig::count());
+    }
+
+    public function test_hapus_delegasi_di_semua_produk(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111000');
+        $base = \App\Models\ApprovalConfig::count();
+        $row = ['type' => 'APPROVAL', 'lvl_approval' => 9, 'nik' => '111000', 'email_approval' => 'a@ibs.id'];
+        $permits = \App\Models\MasterPermit::orderBy('permit_id')->limit(2)->pluck('permit_id')->all();
+        $this->post('/admin/approvals', $row + ['permit_ids' => $permits]);
+        $this->post('/admin/approvals', $row + ['permit_ids' => [$permits[0]], 'valid_to' => today()->toDateString()]); // masa berlaku beda, tidak ikut terhapus
+        $id = \App\Models\ApprovalConfig::where('lvl_approval', 9)->whereNull('valid_to')->value('id');
+
+        $this->delete("/admin/approvals/{$id}?all_permits=1")->assertSessionHas('success');
+        $this->assertSame($base + 1, \App\Models\ApprovalConfig::count());
+    }
+
     public function test_pengguna_hanya_bisa_dihapus_kalau_belum_dipakai(): void
     {
         $this->seed(DatabaseSeeder::class);

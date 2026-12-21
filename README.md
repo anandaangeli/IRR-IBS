@@ -40,7 +40,7 @@ Mengulang dari bersih (menghapus semua data): `docker compose down -v`.
 
 ## Akun contoh
 
-Dibuat oleh perintah `db:seed`. Masuk memakai email atau NIK, password semuanya `password`. Hanya untuk uji coba, ganti sebelum dipakai sungguhan.
+Dibuat oleh perintah `db:seed`. Masuk memakai NIK, password semuanya `password`. Hanya untuk uji coba, ganti sebelum dipakai sungguhan.
 
 | NIK | Email | Peran |
 |---|---|---|
