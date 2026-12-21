@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/documents/create', [Doc::class, 'create']);
     Route::get('/sites/search', [Doc::class, 'sites']);
     Route::get('/documents/site-history', [Doc::class, 'siteHistory']);
+    Route::get('/documents/pnl-dummy', [Doc::class, 'pnlDummy']); // PDF contoh riwayat P&L
     Route::post('/documents', [Doc::class, 'store']);
     Route::get('/documents/{document}', [Doc::class, 'show']);
     Route::delete('/documents/{document}', [Doc::class, 'destroy']); // hapus draft (soft delete)

@@ -16,6 +16,7 @@ class Permissions
         'delete_draft' => ['Hapus draft sendiri', 'Draft yang belum pernah dikirim, hanya untuk BR.', ['INITIATOR']],
         'download' => ['Unduh berkas', 'Tombol Lihat tetap ada.', null],
         'print_pre' => ['Cetak Pre-IRR', 'Saat dokumen ada di gilirannya.', ['CHECKER1', 'CHECKER2', 'APPROVER']],
+        'view_history' => ['Lihat riwayat site', 'Saat Renewal: lembar P&L final, Summary, dan berkas IRR terakhir sebuah site.', ['INITIATOR']],
         'replace_files' => ['Ganti berkas pendukung', 'Semua berkas pendukung, saat dokumen ada di gilirannya.', ['CHECKER1', 'CHECKER2', 'APPROVER']],
         'reports' => ['Lihat laporan & export', 'Halaman Laporan Timeline.', null],
     ];

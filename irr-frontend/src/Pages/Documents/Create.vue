@@ -1,6 +1,6 @@
 <script setup>
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, Paperclip, Pencil, Send, Upload, X } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
@@ -42,6 +42,11 @@ async function findSites(page = 1) {
   loading.value = false;
 }
 const openSites = () => { listOpen.value = true; findSites(); };
+// Site sudah dipilih: daftar hanya dibuka lagi lewat tombol Ganti
+const changing = ref(false);
+const siteInput = ref(null);
+const changeSite = () => { changing.value = true; nextTick(() => siteInput.value.focus()); };
+const closeSites = () => { listOpen.value = false; changing.value = false; };
 watch(siteQ, () => { clearTimeout(t); listOpen.value = true; t = setTimeout(() => findSites(), 250); });
 // Kolom info site: [kunci, label]
 const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region', 'Area'], ['building_type', 'Tipe gedung'], ['total_floor', 'Total lantai'], ['building_tower_count', 'Jumlah tower']];
@@ -54,7 +59,7 @@ const loadHistory = async (type = form.irr_type) => {
 };
 const pick = (s) => {
   form.reuse_pnl = '';
-  site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; loadHistory();
+  site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; changing.value = false; loadHistory();
 };
 // Info site bisa diubah lewat tombol Ubah; disimpan setelah dikonfirmasi
 const draft = ref(null); // salinan yang sedang diubah, null = hanya lihat
@@ -128,8 +133,12 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
 
         <div>
           <label class="label" for="site">Site <span class="text-brand">*</span></label>
-          <input id="site" v-model="siteQ" autocomplete="off" :placeholder="site ? `${site.site_id} - ${site.site_name}` : 'Klik untuk melihat daftar, atau ketik Site ID / nama'" class="field"
-            @focus="openSites" @click="listOpen || openSites()" @blur="listOpen = false" @keydown.esc="listOpen = false" />
+          <div v-if="site && !changing" class="flex items-center justify-between gap-3">
+            <p class="field min-w-0 bg-paper font-medium">{{ site.site_id }} - {{ site.site_name }}</p>
+            <button type="button" class="btn-ghost shrink-0 rounded-lg" @click="changeSite">Ganti</button>
+          </div>
+          <input v-else id="site" ref="siteInput" v-model="siteQ" autocomplete="off" placeholder="Klik untuk melihat daftar, atau ketik Site ID / nama" class="field"
+            @focus="openSites" @click="listOpen || openSites()" @blur="closeSites" @keydown.esc="closeSites" />
           <!-- daftar ikut mendorong isi di bawahnya, bukan menutupi -->
           <div v-if="listOpen && !siteError" class="mt-1 overflow-hidden rounded-md border border-line bg-white" @mousedown.prevent>
             <ul :key="pager.page" class="max-h-52 divide-y divide-line overflow-y-auto overscroll-contain [scrollbar-width:thin]">
@@ -158,14 +167,14 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
               <button v-if="!draft" type="button" class="btn-ghost rounded-lg !px-3 !py-1.5 text-xs" @click="draft = { ...form.site_info }"><Pencil class="h-3.5 w-3.5" />Ubah</button>
             </div>
             <dl v-if="!draft" class="mt-2 grid gap-x-4 gap-y-3 sm:grid-cols-2">
-              <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'">
+              <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'">
                 <dt class="text-xs text-mute">{{ l }}</dt>
                 <dd class="break-words text-sm font-medium">{{ form.site_info[k] || '-' }}</dd>
                 <p v-if="form.errors[`site_info.${k}`]" class="err">{{ form.errors[`site_info.${k}`] }}</p>
               </div>
             </dl>
             <div v-else class="mt-2 grid gap-3 sm:grid-cols-2" @keydown.enter.prevent>
-              <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'">
+              <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'">
                 <label class="label !text-xs !text-mute" :for="`si-${k}`">{{ l }}</label>
                 <input :id="`si-${k}`" v-model="draft[k]" :disabled="locked.includes(k)" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" min="0" class="field" />
               </div>
@@ -193,17 +202,6 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
         <div class="space-y-3 rounded-md border border-line bg-white p-5">
           <h2 class="font-semibold">Berkas pendukung <span class="text-brand">*</span></h2>
           <p class="text-xs text-mute">Wajib saat dikirim, boleh menyusul untuk draft. PDF, Excel, Word, ZIP, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
-          <!-- Renewal: IRR terakhir site ini, Riwayat P&L-nya boleh dipakai ulang -->
-          <div v-if="history" class="rounded-md border border-line bg-paper p-3 text-sm">
-            <p class="text-xs text-mute">IRR terakhir site ini (Riwayat P&amp;L bisa dipakai ulang; berkas lain hanya untuk dilihat)</p>
-            <p class="font-mono font-medium">{{ history.document_no }}</p>
-            <ul v-if="history.files.length" class="mt-2 space-y-0.5 text-xs">
-              <li v-for="f in history.files" :key="f.id" class="flex flex-wrap justify-between gap-x-2"><span><span class="text-mute">{{ f.label }}:</span> <span class="break-all">{{ f.name }}</span></span><a :href="`/attachments/${f.id}/view`" target="_blank" class="text-blue-600 hover:underline">Lihat</a></li>
-            </ul>
-            <p v-if="!history.pnl" class="mt-2 text-xs text-mute">Riwayat P&amp;L belum ada di IRR ini; unggah berkas P&amp;L yang baru.</p>
-            <label v-else class="mt-2 flex cursor-pointer items-start gap-2"><input v-model="form.reuse_pnl" type="checkbox" :true-value="history.pnl.id" false-value="" class="mt-0.5" />
-              <span>Pakai Riwayat P&amp;L dari IRR ini <a :href="`/attachments/${history.pnl.id}/view`" target="_blank" class="text-xs text-blue-600 hover:underline">Lihat</a><span class="block break-all text-xs text-mute">{{ history.pnl.original_name }} (disalin dengan nama renewal-…)</span></span></label>
-          </div>
           <label v-for="(label, type) in required[form.irr_type]" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm hover:border-ink"
             :class="form.files[type] || type === 'PNL_HISTORY' && form.reuse_pnl ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line'" @dragover.prevent @drop.prevent="drop(type, $event)">
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] ? Check : Upload" class="h-4 w-4" /></span>
@@ -229,6 +227,36 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
         </div>
       </section>
     </div>
+
+    <!-- Renewal: riwayat site ini; semua baris sama bentuknya, terbaru paling atas -->
+    <div v-if="history" class="mt-4 overflow-hidden rounded-md border border-line bg-white text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-paper px-3 py-2">
+            <span class="font-medium">Riwayat site ini</span>
+            <span v-if="history.dummy" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Berisi data contoh</span>
+          </div>
+          <ul class="divide-y divide-line">
+            <li v-for="h in history.list" :key="h.document_no" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3 py-2">
+              <span class="min-w-0 sm:w-56"><span class="block font-medium">{{ h.year }} <span v-if="h.asli" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Asli</span></span><span class="block break-all font-mono text-xs text-mute">{{ h.document_no }}</span></span>
+              <span class="order-2 flex shrink-0 gap-1.5 lg:order-3">
+                <template v-for="[u, l] in [[h.pnl_url, 'P&L'], [h.summary_url, 'Summary']]" :key="l">
+                  <a v-if="u" :href="u" target="_blank" class="btn-ghost rounded-lg !px-2.5 !py-1 text-xs">{{ l }}</a>
+                  <button v-else type="button" disabled class="btn-ghost cursor-not-allowed rounded-lg !px-2.5 !py-1 text-xs opacity-40" :title="`${l} tidak ada di dokumen ini`">{{ l }}</button>
+                </template>
+              </span>
+              <!-- berkas pendukung: hanya dilihat -->
+              <span class="order-3 flex w-full flex-wrap gap-x-4 gap-y-0.5 text-xs lg:order-2 lg:w-auto lg:flex-1">
+                <span class="text-mute">Lihat:</span>
+                <template v-for="f in h.docs" :key="f.label">
+                  <a v-if="f.url" :href="f.url" target="_blank" class="text-blue-600 hover:underline">{{ f.label }}</a>
+                  <span v-else class="cursor-not-allowed text-mute opacity-60" :title="f.note">{{ f.label }}</span>
+                </template>
+              </span>
+            </li>
+          </ul>
+          <label v-if="history.pnl" class="flex cursor-pointer items-center gap-2 border-t border-line bg-paper px-3 py-2.5"><input v-model="form.reuse_pnl" type="checkbox" :true-value="history.pnl.id" false-value="" />
+            <span class="font-medium">Pakai P&amp;L {{ history.pnl.dummy ? 'contoh ' : '' }}{{ history.pnl.year }} untuk dokumen ini</span></label>
+          <p v-else class="border-t border-line px-3 py-2 text-xs text-mute">P&amp;L belum ada di riwayat ini; unggah berkas yang baru.</p>
+        </div>
 
     <div class="mt-4 flex justify-end gap-2 border-t border-line pt-4">
       <span v-if="draft" class="self-center text-xs text-mute">Selesaikan dulu perubahan info site.</span>

@@ -53,7 +53,7 @@ class DocumentFlowTest extends TestCase
         $pnl = $old->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'pnl.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
         $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.document_no', 'IRR/IBC/01/2025/0001')->assertJsonPath('history.pnl.id', $pnl->id);
         $lay = $old->attachments()->create(['file_type' => 'LAYOUT_BUILDING', 'version' => 1, 'original_name' => 'layout.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
-        $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonCount(1, 'history.files')->assertJsonPath('history.files.0.id', $lay->id); // berkas lain hanya untuk dilihat
+        $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.list.0.docs.1.url', "/attachments/{$lay->id}/view"); // berkas lain hanya untuk dilihat
         $this->get("/attachments/{$lay->id}/view")->assertOk();
         $this->get("/attachments/{$pnl->id}/view")->assertOk(); // pembuat dokumen boleh melihat P&L acuan
         $newer = IrrDocument::create(['document_no' => 'IRR/IBC/01/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 1, 'year' => 2026, 'sequence_no' => 1, 'status' => 'APPROVED', 'created_by' => $u->id]);
@@ -61,6 +61,15 @@ class DocumentFlowTest extends TestCase
         $this->get("/attachments/{$pnl->id}/view")->assertForbidden(); // sudah ada IRR yang lebih baru: yang lama bukan acuan lagi
         $newer->forceDelete();
         $this->getJson('/documents/site-history?site_id=LAIN')->assertJsonPath('history', null);
+        // P&L baris asli = lembar final; bisa dibuka lewat hak riwayat walau bukan pembuatnya, dan tertutup kalau haknya dicabut
+        $old->update(['created_by' => User::where('nik', '111002')->value('id')]);
+        $sheet = "/documents/{$old->id}/pre-irr?final=1";
+        $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.list.0.pnl_url', $sheet);
+        $this->get($sheet)->assertOk();
+        \Illuminate\Support\Facades\DB::table('role_permissions')->where('permission', 'view_history')->delete();
+        $this->get($sheet)->assertForbidden();
+        $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history', null);
+        \Illuminate\Support\Facades\DB::table('role_permissions')->insert(['role' => 'INITIATOR', 'permission' => 'view_history']);
 
         $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
         $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'RENEWAL', 'send' => 1, 'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]];
@@ -70,6 +79,25 @@ class DocumentFlowTest extends TestCase
         $new = IrrDocument::latest('id')->first();
         $this->assertSame('VERIF_1', $new->status);
         $this->assertSame('renewal-pnl.pdf', $new->attachments()->where('file_type', 'PNL_HISTORY')->value('original_name'));
+    }
+
+    // Data contoh: riwayat P&L tiruan bisa dilihat dan dipakai ulang selama saklarnya menyala
+    public function test_renewal_dummy_pnl_history(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        config(['services.pnl_history.dummy' => true]);
+        $h = $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.dummy', true)->assertJsonCount(3, 'history.list')->json('history');
+        $this->assertSame(now()->year - 1, $h['year']); // terbaru paling atas
+        $this->assertCount(3, $h['list'][0]['docs']);
+        $this->get($h['list'][0]['docs'][0]['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($h['pnl']['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
+        $this->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'RENEWAL', 'send' => 1, 'reuse_pnl' => -1,
+            'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]])->assertSessionHasNoErrors();
+        $this->assertSame("renewal-pnl-contoh-{$h['year']}.pdf", IrrDocument::first()->attachments()->where('file_type', 'PNL_HISTORY')->value('original_name'));
+        config(['services.pnl_history.dummy' => false]);
+        $this->get($h['pnl']['url'])->assertNotFound();
     }
 
     // Berkas ZIP boleh diunggah, selain PDF, Office, dan gambar
@@ -238,10 +266,8 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->as('111002')->post("/documents/{$doc->id}/reject", ['reason' => 'Revenue belum lengkap']);
 
         $mails = Http::recorded()->map(fn ($p) => $p[0]->data());
-        $this->assertCount(4, $mails); // tiap langkah: penerima berikutnya + konfirmasi ke pelaku
-        [$toCf, $confirmBr, $toBr, $confirmCf] = [$mails[0], $mails[1], $mails[2], $mails[3]];
-        $this->assertSame(['br@ibs.id'], $confirmBr['email_to']);
-        $this->assertSame(['cf@ibs.id'], $confirmCf['email_to']);
+        $this->assertCount(2, $mails); // tiap langkah hanya ke penerima berikutnya, pelaku tidak diemail
+        [$toCf, $toBr] = [$mails[0], $mails[1]];
         $this->assertSame(['cf@ibs.id'], $toCf['email_to']);
         $this->assertSame([], $toCf['email_cc']); // CC matrix tidak ikut dikirimi
         $this->assertSame('IRR', $toCf['app_name']);

@@ -42,6 +42,11 @@ return [
         'token' => env('HOT_PIPELINE_TOKEN'),
     ],
 
+    // Riwayat P&L dari sistem lain belum ada: true = tampilkan data contoh
+    'pnl_history' => [
+        'dummy' => env('PNL_HISTORY_DUMMY', false),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

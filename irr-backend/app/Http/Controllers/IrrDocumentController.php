@@ -7,6 +7,7 @@ use App\Models\IrrDocument;
 use App\Models\MasterPermit;
 use App\Models\MasterSite;
 use App\Services\AuditLogService;
+use App\Services\DummyPnlHistory;
 use App\Services\HotPipelineService;
 use Illuminate\Support\Facades\Auth;
 use App\Services\WorkflowEngine;
@@ -102,20 +103,56 @@ class IrrDocumentController extends Controller
         return IrrDocument::where('site_id', $siteId)->where('status', 'APPROVED')->orderByDesc('year')->orderByDesc('sequence_no')->first();
     }
 
-    // Riwayat Renewal: nomor dan berkas IRR terakhir site ini. Riwayat P&L bisa dipakai ulang; berkas lain hanya untuk dilihat.
+    // Dokumen ini acuan riwayat (IRR terakhir di site-nya) dan user berhak melihat riwayat
+    private function isReference(IrrDocument $d, $user): bool
+    {
+        return $user->role !== 'ADMIN' && Permissions::has($user, 'view_history') && $d->id === $this->lastApproved($d->site_id)?->id;
+    }
+
+    // Riwayat Renewal, satu bentuk untuk semua site: IRR asli terakhir (kalau ada) di atas, data contoh di bawahnya
     public function siteHistory(Request $r)
     {
-        $d = $this->lastApproved((string) $r->query('site_id'));
-        if (! $d) {
+        if (! Permissions::has($r->user(), 'view_history')) {
             return ['history' => null];
         }
-        $files = $d->attachments()->where('is_current', true)->whereIn('file_type', array_keys(self::REQUIRED))->get();
+        $siteId = (string) $r->query('site_id');
+        $d = $this->lastApproved($siteId);
+        $files = $d ? $d->attachments()->where('is_current', true)->whereIn('file_type', [...array_keys(self::REQUIRED), 'INITIALED_PARAF'])->get() : collect();
         $pnl = $files->firstWhere('file_type', 'PNL_HISTORY');
+        $summary = $files->firstWhere('file_type', 'INITIALED_PARAF');
+        $url = fn ($a) => $a ? "/attachments/{$a->id}/view" : null;
+        $see = fn ($a) => $a && preg_match('~^(application/pdf|image/)~', (string) $a->mime_type) ? $url($a) : null; // lihat saja: hanya yang bisa dipratinjau
+        $docs = array_map(function ($type) use ($files, $see) {
+            $a = $files->firstWhere('file_type', $type);
+
+            return ['label' => self::REQUIRED[$type], 'url' => $see($a), 'note' => $a ? 'Word/Excel tidak bisa dipratinjau' : 'Tidak ada di dokumen ini'];
+        }, self::REQUIRED_NEW);
+        $list = $d ? [['year' => $d->year, 'document_no' => $d->document_no, 'asli' => true, 'pnl_url' => "/documents/{$d->id}/pre-irr?final=1", 'summary_url' => $url($summary), 'docs' => $docs]] : [];
+
+        $dummy = config('services.pnl_history.dummy') && $siteId !== '';
+        $old = $dummy ? array_values(array_filter(app(DummyPnlHistory::class)->list($siteId), fn ($h) => ! $d || $h['year'] < $d->year)) : [];
+        $list = [...$list, ...$old];
+        if (! $list) {
+            return ['history' => null];
+        }
+
+        // P&L yang bisa dipakai ulang: berkas asli dulu; kalau tidak ada, data contoh terbaru
+        $reuse = $pnl ? ['id' => $pnl->id, 'original_name' => $pnl->original_name, 'year' => $d->year, 'url' => $url($pnl)]
+            : ($old ? ['id' => DummyPnlHistory::REUSE_ID, 'original_name' => "pnl-contoh-{$old[0]['year']}.pdf", 'year' => $old[0]['year'], 'url' => $old[0]['pnl_url'], 'dummy' => true] : null);
 
         return ['history' => [
-            'document_no' => $d->document_no, 'year' => $d->year, 'pnl' => $pnl?->only('id', 'original_name'),
-            'files' => $files->where('file_type', '!=', 'PNL_HISTORY')->map(fn ($a) => ['id' => $a->id, 'label' => self::REQUIRED[$a->file_type], 'name' => $a->original_name])->values(),
+            'dummy' => (bool) $old, 'document_no' => $list[0]['document_no'], 'year' => $list[0]['year'], 'list' => $list, 'pnl' => $reuse,
         ]];
+    }
+
+    // Tampilkan PDF contoh; hanya ada selama data contoh dinyalakan
+    public function pnlDummy(Request $r, DummyPnlHistory $dummy)
+    {
+        abort_unless(config('services.pnl_history.dummy'), 404);
+        $q = $r->validate(['site_id' => 'required|string|max:50', 'year' => 'required|integer', 'kind' => 'required|in:pnl,summary,'.implode(',', array_keys(DummyPnlHistory::SUPPORT))]);
+
+        return response($dummy->pdf($q['site_id'], (int) $q['year'], $q['kind']), 200,
+            ['Content-Type' => 'application/pdf', 'Content-Disposition' => "inline; filename=\"{$q['kind']}-contoh-{$q['year']}.pdf\""]);
     }
 
     // Simpan dokumen baru beserta berkas; semuanya dalam satu transaksi agar tidak setengah tersimpan
@@ -139,7 +176,12 @@ class IrrDocumentController extends Controller
         $data = $r->validate($rules);
 
         $reuse = null;
-        if ($r->filled('reuse_pnl')) {
+        // P&L contoh hanya berlaku untuk Renewal yang belum punya berkas P&L asli
+        $useDummy = (int) $r->reuse_pnl === DummyPnlHistory::REUSE_ID && $data['irr_type'] === 'RENEWAL'
+            && config('services.pnl_history.dummy') 
+            && ! $this->lastApproved($data['site_id'])?->attachments()->where('file_type', 'PNL_HISTORY')->where('is_current', true)->exists();
+        abort_if($r->filled('reuse_pnl') && ! Permissions::has($r->user(), 'view_history'), 403);
+        if ($r->filled('reuse_pnl') && ! $useDummy) {
             $reuse = $data['irr_type'] === 'RENEWAL' ? $this->lastApproved($data['site_id'])?->attachments()->whereKey($data['reuse_pnl'])->where('file_type', 'PNL_HISTORY')->where('is_current', true)->first() : null;
             if (! $reuse) {
                 throw ValidationException::withMessages(['reuse_pnl' => 'Riwayat P&L tidak bisa dipakai untuk site ini.']);
@@ -159,7 +201,7 @@ class IrrDocumentController extends Controller
             }
         }
 
-        $doc = DB::transaction(function () use ($data, $r, $found, $reuse) {
+        $doc = DB::transaction(function () use ($data, $r, $found, $reuse, $useDummy) {
             $master = MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []);
             $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
             $master = $master->only(self::SITE_FIELDS);
@@ -174,6 +216,16 @@ class IrrDocumentController extends Controller
                 $doc->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => $name, 'file_path' => $path,
                     'file_size' => $reuse->file_size, 'mime_type' => $reuse->mime_type, 'uploaded_by' => $r->user()->id]);
                 AuditLogService::record('UPLOAD_FILE', "Salin {$name} dari {$reuse->document->document_no}", $doc, null, ['file' => $name, 'type' => 'PNL_HISTORY']);
+            }
+            if ($useDummy && ! isset($data['files']['PNL_HISTORY'])) { // buat berkas dari data contoh
+                $last = app(DummyPnlHistory::class)->list($data['site_id'])[0];
+                $pdf = app(DummyPnlHistory::class)->pdf($data['site_id'], $last['year'], 'pnl');
+                $name = "renewal-pnl-contoh-{$last['year']}.pdf";
+                $path = "irr/{$doc->id}/".Str::random(40).'.pdf';
+                Storage::disk('local')->put($path, $pdf);
+                $doc->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => $name, 'file_path' => $path,
+                    'file_size' => strlen($pdf), 'mime_type' => 'application/pdf', 'uploaded_by' => $r->user()->id]);
+                AuditLogService::record('UPLOAD_FILE', "Salin {$name} dari data contoh", $doc, null, ['file' => $name, 'type' => 'PNL_HISTORY']);
             }
             foreach ($data['extra'] ?? [] as $file) {
                 $this->attach($doc, 'OTHER', $file);
@@ -381,7 +433,8 @@ class IrrDocumentController extends Controller
     {
         $final = $r->boolean('final');
         if ($final) {
-            abort_unless($document->status === 'APPROVED' && $document->isInvolving($r->user()), 403);
+            // pihak terkait, atau pemegang hak riwayat untuk IRR terakhir site itu
+            abort_unless($document->status === 'APPROVED' && ($document->isInvolving($r->user()) || $this->isReference($document, $r->user())), 403);
         } else {
             abort_unless(Permissions::has($r->user(), 'print_pre') && array_intersect($this->wf->actions($document, $r->user()), ['edit', 'print', 'approve']), 403);
         }
@@ -422,10 +475,13 @@ class IrrDocumentController extends Controller
     /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
     public function view(IrrAttachment $attachment)
     {
-        // Selain pihak terkait, pembuat dokumen boleh melihat berkas wajib dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
+        // Selain pihak terkait, pembuat dokumen boleh melihat berkas wajib dan Summary Review dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
         $doc = $attachment->document;
-        $ref = $doc && isset(self::REQUIRED[$attachment->file_type]) && $attachment->is_current && request()->user()->role === 'INITIATOR' && $doc->id === $this->lastApproved($doc->site_id)?->id; // hanya IRR terakhir per site
-        abort_unless($ref || $attachment->document?->isInvolving(request()->user()), 403);
+        $ref = $doc && (isset(self::REQUIRED[$attachment->file_type]) || $attachment->file_type === 'INITIALED_PARAF') && $attachment->is_current && $this->isReference($doc, request()->user());
+        $involved = (bool) $attachment->document?->isInvolving(request()->user());
+        abort_unless($ref || $involved, 403);
+        // Bukan pihak terkait: berkas pendukung hanya boleh dipratinjau (Word/Excel otomatis terunduh, jadi ditolak)
+        abort_if(! $involved && in_array($attachment->file_type, self::REQUIRED_NEW) && ! preg_match('~^(application/pdf|image/)~', (string) $attachment->mime_type), 403);
         AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 
         return Storage::disk('local')->response($attachment->file_path, $attachment->original_name, ['Content-Type' => $attachment->mime_type]);

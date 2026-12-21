@@ -44,7 +44,6 @@ const backTo = (() => {
 const back = () => router.visit(backTo.url);
 // Budget di Verifikasi 2: Kirim belum ada karena Summary Review belum diunggah
 const needSummary = computed(() => has('paraf') && !has('submit') && !parafFile.value);
-const toSummary = () => document.getElementById('summary-review')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 const busy = ref(false); // cegah klik ganda saat permintaan berjalan
 // Kirim aksi alur (submit/approve/reject) ke server; tombol dikunci selama proses
 const doAction = (path, data = {}) => router.post(`/documents/${props.doc.id}/${path}`, data, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => { modal.value = null; reason.value = ''; }, preserveScroll: true });
@@ -217,11 +216,6 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
     <p class="mt-1 text-sm text-mute">{{ siteData.site_name }}, {{ doc.permit?.permit_desc }}, {{ doc.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
   </div>
 
-  <!-- petunjuk: kenapa tombol Kirim belum ada -->
-  <div v-if="needSummary" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-    <span><b>Tombol Kirim belum aktif.</b> Cetak Pre-IRR, paraf, lalu unggah hasilnya sebagai <b>Summary Review (PDF)</b>. Setelah terunggah, tombol Kirim muncul.</span>
-    <button type="button" class="btn-ghost rounded-lg !border-amber-400 !bg-white !py-1.5" @click="toSummary"><Upload class="h-4 w-4" />Ke bagian Summary Review</button>
-  </div>
 
   <div v-if="errors.action" role="alert" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">{{ errors.action }}</div>
   <div v-if="rejection" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
@@ -245,16 +239,16 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
           </div>
           <button v-if="!editSite" type="button" class="btn-ghost rounded-lg" @click="editSite = true"><Pencil class="h-4 w-4" />Ubah</button>
         </div>
-        <dl v-if="!editSite" class="mt-4 grid gap-x-6 gap-y-3 rounded-md bg-paper p-4 sm:grid-cols-2">
-          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words text-sm font-medium">{{ show(siteData[k]) }}</dd></div>
+        <dl v-if="!editSite" class="mt-4 grid gap-x-6 gap-y-3 rounded-md bg-paper p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words text-sm font-medium">{{ show(siteData[k]) }}</dd></div>
         </dl>
-        <form v-else class="mt-4 grid gap-3 rounded-md border border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2" @submit.prevent="confirmSite = true">
-          <div v-for="[k, l] in siteFields" :key="k" :class="k === 'address' && 'sm:col-span-2'">
+        <form v-else class="mt-4 grid gap-3 rounded-md border border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="confirmSite = true">
+          <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'">
             <label class="label !text-xs !text-mute" :for="`s-${k}`">{{ l }}</label>
             <input :id="`s-${k}`" v-model="siteForm.site_info[k]" :disabled="locked.includes(k)" :type="['total_floor', 'building_tower_count'].includes(k) ? 'number' : 'text'" min="0" class="field" />
             <p v-if="siteForm.errors[`site_info.${k}`]" class="err">{{ siteForm.errors[`site_info.${k}`] }}</p>
           </div>
-          <div class="flex justify-end gap-2 sm:col-span-2">
+          <div class="flex justify-end gap-2 sm:col-span-2 lg:col-span-4">
             <button type="button" class="btn-ghost rounded-lg" :disabled="siteForm.processing" @click="cancelSite">Batal</button>
             <button :disabled="siteForm.processing" class="btn-brand rounded-lg"><LoaderCircle v-if="siteForm.processing" class="h-4 w-4 animate-spin" /><Save v-else class="h-4 w-4" />Simpan perubahan</button>
           </div>
@@ -396,11 +390,17 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
         <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
         <!-- unggah berkas wajib yang belum ada; yang sudah ada diganti lewat tombol di barisnya -->
         <div v-if="!isApprover && has('upload') && emptyTypes.length" class="mt-4 border-t border-line pt-4 text-sm">
-          <div class="grid gap-2 sm:grid-cols-3"><div v-for="type in emptyTypes" :key="type" class="min-w-0"><span class="label !text-xs !text-mute">{{ required[type] }}</span><label class="btn-ghost cursor-pointer rounded-lg !px-3 !py-1.5"><Upload class="h-4 w-4" />Pilih berkas<input type="file" class="sr-only" @change="upload(type, $event)" /></label></div></div>
+          <div class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
+            <label v-for="type in emptyTypes" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed border-line px-3 py-2.5 hover:border-ink focus-within:ring-2 focus-within:ring-blue-600">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-paper text-mute"><Upload class="h-4 w-4" /></span>
+              <span class="min-w-0"><span class="block font-medium">{{ required[type] }}</span><span class="block text-xs text-mute">Klik untuk pilih berkas</span></span>
+              <input type="file" class="sr-only" @change="upload(type, $event)" />
+            </label>
+          </div>
         </div>
         <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
           <span class="label">Tambah berkas pendukung <span class="font-normal text-mute">(opsional)</span></span>
-          <label class="btn-ghost cursor-pointer rounded-lg"><Paperclip class="h-4 w-4" />Tambah berkas<input id="extra" type="file" multiple class="sr-only" @change="addExtra" /></label>
+          <label class="btn-ghost flex w-full cursor-pointer justify-center rounded-lg border-dashed"><Paperclip class="h-4 w-4" />Tambah berkas<input id="extra" type="file" multiple class="sr-only" @change="addExtra" /></label>
         </div>
       </section>
     </div>
@@ -445,7 +445,8 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
 
   <!-- Modal riwayat keputusan -->
   <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false" @keydown.esc="historyOpen = false">
-    <div class="w-full max-w-6xl rounded-lg bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
+    <!-- lebar sedang: cukup untuk 5 kolom, catatan panjang turun baris -->
+    <div class="w-full max-w-3xl rounded-lg bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
       <div class="mb-4 flex items-center justify-between"><h3 class="flex items-center gap-2 text-lg font-semibold"><History class="h-5 w-5 text-brand" />Riwayat keputusan</h3><button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="historyOpen = false"><X class="h-4 w-4" /></button></div>
       <p v-if="!timeline.length" class="text-sm text-mute">Belum ada keputusan.</p>
       <div v-else class="max-h-[60vh] overflow-auto rounded-md border border-line">

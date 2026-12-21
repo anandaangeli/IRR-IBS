@@ -256,7 +256,7 @@ class WorkflowEngine
         $lvl = $type2 ? 1 : $rejectedLvl; // Tipe 2: ulang dari level 1; Tipe 1: lanjut di level penolak
         $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', $note, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
         if (! $type2 && $rejectedLvl > 1) { // info saja ke level sebelumnya
-            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)', false);
+            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)');
         }
         $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl), "Approval Level {$lvl}");
     }
@@ -271,19 +271,11 @@ class WorkflowEngine
         AuditLogService::record($event, "{$action} {$stage} -> {$to}".($reason ? ": {$reason}" : ''), $d, $old, $d->only(['status', 'current_approval_level', 'rejected_from_stage']));
     }
 
-    // Kirim email pemberitahuan ke pihak berikutnya
-    private function notifyNext(IrrDocument $d, array $to, string $what, bool $infoActor = true): void
+    // Kirim email pemberitahuan hanya ke pihak berikutnya (pelaku langkah ini tidak diemail)
+    private function notifyNext(IrrDocument $d, array $to, string $what): void
     {
-        $actor = request()->user()?->email;
         // Setelah commit: API email yang lambat tidak boleh menahan kunci baris dan menunda status baru.
-        $send = function () use ($d, $to, $what, $infoActor, $actor) {
-            $subject = "[IRR] {$d->document_no} - {$what}";
-            $sent = $this->mail->send($d, $to, $subject, "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
-            // Pelaku langkah ini juga dapat email konfirmasi (kecuali sudah jadi penerima, atau API email sedang tidak bisa dihubungi)
-            if ($sent && $infoActor && $actor && ! in_array($actor, $to)) {
-                $this->mail->send($d, [$actor], $subject, "Anda telah memproses dokumen {$d->document_no}: {$what}.");
-            }
-        };
+        $send = fn () => $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
         // Dikirim setelah halaman selesai dimuat, jadi pengguna tidak menunggu email
         DB::afterCommit(fn () => app()->runningInConsole() ? $send() : dispatch($send)->afterResponse());
     }

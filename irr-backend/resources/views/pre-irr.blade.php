@@ -26,6 +26,9 @@
         .main > tbody > tr > td:first-child { border-left: 0; }
         .kv td { border: 0; padding: 2px 8px; } .kv td.v { text-align: right; white-space: nowrap; }
         .kv td.l { text-align: left; }
+        /* Site Information: label tidak turun baris, titik dua sejajar, isi panjang yang membungkus */
+        .site td { vertical-align: top; } .site td:first-child { width: 1%; white-space: nowrap; padding-right: 6px; }
+        .site td.c { width: 1%; padding-left: 0; padding-right: 0; }
         .sect { font-weight: bold; padding: 2px 4px; }
         .box td { font-weight: bold; } .box { border: 2px solid #000; width: 94%; margin: 8px auto 0; }
         .notes { border-top: 2px solid #000; }
@@ -58,14 +61,14 @@
         <tbody>
             <tr style="height:250px">
                 <td>
-                    <table class="kv">
-                        <tr><td class="l">Site Name</td><td class="l">{{ $site['site_name'] ?? '' }}</td></tr>
-                        <tr><td class="l">Address</td><td class="l">{{ $site['address'] ?: '-' }}</td></tr>
-                        <tr><td class="l">Area building</td><td class="l">{{ $site['region'] ?: '-' }}</td></tr>
-                        <tr><td class="l">Type of building</td><td class="l">{{ $site['building_type'] ?: '-' }}</td></tr>
-                        <tr><td class="l">Status</td><td class="l">{{ $siteStatus }}</td></tr>
-                        <tr><td class="l">Total floor</td><td class="l">{{ $site['total_floor'] ?: '-' }}</td></tr>
-                        <tr><td class="l">No of building tower</td><td class="l">{{ $site['building_tower_count'] ?: '-' }}</td></tr>
+                    <table class="kv site">
+                        <tr><td class="l">Site Name</td><td class="c">:</td><td class="l">{{ $site['site_name'] ?? '' }}</td></tr>
+                        <tr><td class="l">Address</td><td class="c">:</td><td class="l">{{ $site['address'] ?: '-' }}</td></tr>
+                        <tr><td class="l">Area building</td><td class="c">:</td><td class="l">{{ $site['region'] ?: '-' }}</td></tr>
+                        <tr><td class="l">Type of building</td><td class="c">:</td><td class="l">{{ $site['building_type'] ?: '-' }}</td></tr>
+                        <tr><td class="l">Status</td><td class="c">:</td><td class="l">{{ $siteStatus }}</td></tr>
+                        <tr><td class="l">Total floor</td><td class="c">:</td><td class="l">{{ $site['total_floor'] ?: '-' }}</td></tr>
+                        <tr><td class="l">No of building tower</td><td class="c">:</td><td class="l">{{ $site['building_tower_count'] ?: '-' }}</td></tr>
                     </table>
                 </td>
                 <td>
