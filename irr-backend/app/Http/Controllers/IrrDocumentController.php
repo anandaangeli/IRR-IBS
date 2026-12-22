@@ -86,11 +86,13 @@ class IrrDocumentController extends Controller
     }
 
     // Form buat dokumen baru
-    public function create()
+    public function create(Request $r)
     {
-        abort_unless(Permissions::has(request()->user(), 'create'), 403);
+        abort_unless($r->user()->role === 'INITIATOR' && Permissions::has($r->user(), 'create'), 403); // Admin tidak membuat dokumen
 
         return Inertia::render('Documents/Create', [
+            // ?draft=ID: lanjutkan draft milik sendiri
+            'draft' => $r->filled('draft') ? tap(IrrDocument::where('created_by', $r->user()->id)->where('status', 'DRAFT')->findOrFail($r->integer('draft')), fn ($d) => $d->load('attachments:id,irr_document_id,file_type,original_name')) : null,
             'permits' => MasterPermit::where('is_active', true)->get(['permit_id', 'permit_desc']),
             'required' => ['NEW' => $this->requiredFor('NEW'), 'RENEWAL' => $this->requiredFor('RENEWAL')],
         ]);
@@ -169,14 +171,18 @@ class IrrDocumentController extends Controller
     {
         abort_unless(Permissions::has($r->user(), 'create'), 403);
         $rules = self::SITE_RULES + [
-            'permit_id' => 'required|exists:master_permits,permit_id',
+            // Draft boleh belum lengkap; produk dan site baru wajib saat dikirim
+            'permit_id' => ($r->boolean('send') ? 'required' : 'nullable').'|exists:master_permits,permit_id',
             // site dari hot pipeline, dicek di bawah
-            'site_id' => 'required|string|max:50',
+            'site_id' => ($r->boolean('send') ? 'required' : 'nullable').'|string|max:50',
             'irr_type' => 'required|in:NEW,RENEWAL',
         ];
-        // Draft boleh tanpa berkas; berkas wajib baru diminta kalau langsung dikirim
+        // Simpan otomatis: kiriman berikutnya memperbarui draft yang sama, bukan membuat dokumen baru
+        $draft = $r->filled('draft_id') ? IrrDocument::where('created_by', $r->user()->id)->where('status', 'DRAFT')->findOrFail($r->integer('draft_id')) : null;
+        $have = $draft ? $draft->attachments()->whereNotIn('file_type', (array) $r->input('clear', []))->pluck('file_type')->all() : [];
+        // Draft boleh tanpa berkas; berkas wajib baru diminta kalau langsung dikirim (dan belum ada di draft)
         foreach (self::REQUIRED as $type => $_) {
-            $need = $r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]);
+            $need = $r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]) && ! in_array($type, $have);
             $rules["files.$type"] = ($need ? ($type === 'PNL_HISTORY' ? 'required_without:reuse_pnl|' : 'required|') : 'nullable|').self::FILE_RULE;
         }
         $rules['reuse_pnl'] = 'nullable|integer'; // Renewal: pakai Riwayat P&L dari IRR terakhir
@@ -185,9 +191,12 @@ class IrrDocumentController extends Controller
         // Berkas tambahan boleh tidak ada, tapi tiap berkas wajib diberi nama supaya jelas isinya
         // (draft otomatis tetap tersimpan walau nama belum diisi; wajib saat dikirim)
         $kirim = $r->boolean('send');
-        $rules['extra_labels'] = ($kirim ? 'nullable|required_with:extra|' : 'nullable|').'array|size:'.count((array) $r->input('extra', []));
+        $rules['extra_labels'] = ($kirim ? 'nullable|required_with:extra|' : 'nullable|').'array|size:'.count((array) $r->file('extra', []));
         $rules['extra_labels.*'] = ($kirim ? 'required' : 'nullable').'|string|max:100';
         $data = $r->validate($rules, ['extra_labels.*.required' => 'Nama berkas tambahan wajib diisi.', 'extra_labels.size' => 'Nama berkas tambahan wajib diisi.', 'extra_labels.required_with' => 'Nama berkas tambahan wajib diisi.']);
+
+        $data['permit_id'] ??= '';
+        $data['site_id'] ??= '';
 
         $reuse = null;
         // P&L contoh hanya berlaku untuk Renewal yang belum punya berkas P&L asli
@@ -204,7 +213,7 @@ class IrrDocumentController extends Controller
 
         // Cek site ke hot pipeline, simpan ke master jika belum ada
         $found = null;
-        if (! MasterSite::where('site_id', $data['site_id'])->exists()) {
+        if ($data['site_id'] !== '' && ! MasterSite::where('site_id', $data['site_id'])->exists()) {
             try {
                 $found = $hot->find($data['site_id']);
             } catch (RuntimeException $e) {
@@ -215,10 +224,19 @@ class IrrDocumentController extends Controller
             }
         }
 
-        $doc = DB::transaction(function () use ($data, $r, $found, $reuse, $useDummy) {
-            $master = MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []);
-            $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
-            $master = $master->only(self::SITE_FIELDS);
+        $doc = DB::transaction(function () use ($data, $r, $found, $reuse, $useDummy, $draft) {
+            $master = $data['site_id'] !== '' ? MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []) : null;
+            if ($draft) {
+                $doc = $draft;
+                $doc->update(['permit_id' => $data['permit_id'], 'site_id' => $data['site_id'], 'irr_type' => $data['irr_type'], 'updated_by' => $r->user()->id]);
+                foreach ($doc->attachments()->whereIn('file_type', (array) $r->input('clear', []))->whereNotIn('id', (array) $r->input('keep', []))->get() as $old) {
+                    $old->delete();
+                    DB::afterCommit(fn () => Storage::disk('local')->delete($old->file_path));
+                }
+            } else {
+                $doc = $this->wf->create($r->user(), $data['permit_id'], $data['site_id'], now()->month, now()->year, $data['irr_type']); // bulan dan tahun otomatis
+            }
+            $master = $master?->only(self::SITE_FIELDS) ?? [];
             $doc->update(['site_info' => array_merge($master, $data['site_info'] ?? [])]);
             foreach ($data['files'] ?? [] as $type => $file) {
                 $this->attach($doc, $type, $file);
@@ -247,6 +265,10 @@ class IrrDocumentController extends Controller
 
             return $doc;
         });
+
+        if ($r->boolean('autosave')) {
+            return response()->json(['id' => $doc->id]);
+        }
 
         $page = redirect("/documents/{$doc->id}");
         // "Simpan & kirim": langsung ke Verifikasi 1; kalau gagal, dokumen tetap tersimpan sebagai draft
@@ -278,6 +300,10 @@ class IrrDocumentController extends Controller
         }
 
         abort_unless($document->isInvolving(request()->user()), 403);
+        // Draft belum ada produk/site: dilanjutkan di form isian
+        if ($document->status === 'DRAFT' && (! $document->permit_id || ! $document->site_id) && $document->created_by === request()->user()->id) {
+            return redirect("/documents/create?draft={$document->id}");
+        }
         $document->load('permit', 'site', 'creator:id,name', 'attachments.uploader:id,name,role', 'histories.user:id,name,role');
         if (request()->user()->role === 'ADMIN') {
             $document->load('logs'); // jejak aktivitas hanya untuk tim internal (Admin)
@@ -308,7 +334,7 @@ class IrrDocumentController extends Controller
     {
         $this->wf->delete($document, $r->user());
 
-        return redirect($r->query('from') === 'inbox' ? '/inbox' : '/documents')->with('success', "Draft {$document->document_no} dihapus."); // kembali ke daftar asal
+        return redirect($r->query('from') === 'inbox' ? '/inbox' : '/documents')->with('success', "{$document->document_no} dihapus."); // kembali ke daftar asal
     }
 
     // Unggah satu berkas wajib

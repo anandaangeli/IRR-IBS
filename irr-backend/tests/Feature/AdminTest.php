@@ -154,10 +154,26 @@ class AdminTest extends TestCase
         $this->as('111000');
         $this->post('/admin/users', ['nik' => '111098', 'name' => 'Baru', 'email' => 'baru@ibs.id', 'department' => 'BR', 'role' => 'INITIATOR', 'is_active' => true, 'password' => 'rahasia123']);
         $this->delete('/admin/users/'.User::where('nik', '111098')->value('id'))->assertSessionHasNoErrors();
-        $this->assertDatabaseMissing('users', ['nik' => '111098']);
+        $this->assertSoftDeleted('users', ['nik' => '111098']);
         $this->delete('/admin/users/'.User::where('nik', '111000')->value('id'))->assertSessionHasErrors('delete'); // akun sendiri
         $approver = User::whereIn('nik', \App\Models\ApprovalConfig::pluck('nik'))->first();
         $this->delete("/admin/users/{$approver->id}")->assertSessionHasErrors('delete'); // ada di approval matrix
-        $this->assertDatabaseHas('users', ['id' => $approver->id]);
+        $this->assertNotSoftDeleted('users', ['id' => $approver->id]);
+
+        // hanya tercatat sebagai delegasi (bertanggal): boleh dihapus
+        $this->post('/admin/users', ['nik' => '111097', 'name' => 'Delegasi', 'email' => 'delegasi@ibs.id', 'department' => 'BR', 'role' => 'APPROVER', 'is_active' => true, 'password' => 'rahasia123']);
+        \App\Models\ApprovalConfig::create(['permit_id' => 'IBC', 'type' => 'APPROVAL', 'lvl_approval' => 1, 'nik' => '111097', 'valid_fr' => today(), 'valid_to' => today()->addWeek()]);
+        $this->delete('/admin/users/'.User::where('nik', '111097')->value('id'))->assertSessionHasNoErrors();
+        $this->assertSoftDeleted('users', ['nik' => '111097']);
+    }
+
+    // Akun yang dinonaktifkan saat sedang login tidak bisa membuka apa pun
+    public function test_akun_nonaktif_dikeluarkan(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->as('111001')->get('/dashboard')->assertOk();
+        User::where('nik', '111001')->update(['is_active' => false]);
+        $this->as('111001')->get('/dashboard')->assertRedirect('/login');
+        $this->assertGuest();
     }
 }

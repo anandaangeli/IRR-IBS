@@ -87,7 +87,7 @@ class DocumentFlowTest extends TestCase
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         config(['services.pnl_history.dummy' => true]);
-        $h = $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.dummy', true)->assertJsonCount(3, 'history.list')->json('history');
+        $h = $this->as('111001')->getJson('/documents/site-history?site_id=JKT001&years=0')->assertJsonPath('history.dummy', true)->assertJsonCount(3, 'history.list')->json('history');
         $this->assertSame(now()->year - 1, $h['year']); // terbaru paling atas
         $this->assertCount(3, $h['list'][0]['docs']);
         $this->get($h['list'][0]['docs'][0]['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -372,11 +372,11 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->assertSame(2, $doc->attachments()->where('file_type', 'OTHER')->count());
         $this->assertSame(2, $doc->attachments()->where('file_type', 'OTHER')->where('is_current', true)->count()); // tidak ada versi untuk tambahan
 
-        $this->post("/documents/{$doc->id}/extra", ['files' => [$f('lagi.pdf')]])->assertSessionHasNoErrors(); // BR di Draft
+        $this->post("/documents/{$doc->id}/extra", ['label' => 'Lagi', 'files' => [$f('lagi.pdf')]])->assertSessionHasNoErrors(); // BR di Draft
         $this->assertSame(3, $doc->attachments()->where('file_type', 'OTHER')->count());
         $this->post("/documents/{$doc->id}/submit");
         $this->post("/documents/{$doc->id}/extra", ['files' => [$f('telat.pdf')]])->assertForbidden(); // BR sudah menyerahkan
-        $this->as('111002')->post("/documents/{$doc->id}/extra", ['files' => [$f('cf.xlsx')]])->assertSessionHasNoErrors(); // Checker 1 di Verifikasi 1
+        $this->as('111002')->post("/documents/{$doc->id}/extra", ['label' => 'CF', 'files' => [$f('cf.xlsx')]])->assertSessionHasNoErrors(); // Checker 1 di Verifikasi 1
         $this->as('111003')->post("/documents/{$doc->id}/extra", ['files' => [$f('x.pdf')]])->assertForbidden(); // Checker 2 belum gilirannya
         $this->as('111002')->post("/documents/{$doc->id}/extra", ['files' => []])->assertSessionHasErrors('files');
         $this->assertSame(4, $doc->attachments()->where('file_type', 'OTHER')->count());
@@ -406,5 +406,45 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->get("/attachments/{$png->id}/download")->assertOk();
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'DOWNLOAD_FILE', 'description' => 'Lihat denah.png']);
         $this->as('111003')->get("/attachments/{$png->id}/view")->assertForbidden(); // bukan pihak terlibat (Draft)
+    }
+
+    public function test_simpan_otomatis_memperbarui_draft_yang_sama(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $data = ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'autosave' => 1];
+        $file = fn () => ['CUSTOMER_REVENUE' => UploadedFile::fake()->create('a.pdf', 10)];
+
+        $id = $this->as('111001')->post('/documents', $data + ['files' => $file()])->assertOk()->json('id');
+        $this->post('/documents', ['draft_id' => $id, 'site_info' => ['region' => 'Bali'], 'clear' => ['CUSTOMER_REVENUE'], 'files' => $file()] + $data)->assertOk()->assertJson(['id' => $id]);
+
+        $this->assertSame(1, IrrDocument::count());
+        $this->assertSame('Bali', IrrDocument::find($id)->site_info['region']);
+        $this->assertSame(1, IrrDocument::find($id)->attachments()->count());
+        // orang lain tidak boleh menimpa draft ini
+        $this->as('111002')->post('/documents', ['draft_id' => $id] + $data)->assertForbidden();
+    }
+
+    public function test_draft_belum_lengkap_tersimpan_dan_bisa_dilanjutkan(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $id = $this->as('111001')->post('/documents', ['irr_type' => 'NEW', 'autosave' => 1, 'site_id' => 'JKT001'])->assertOk()->json('id');
+        $this->get("/documents/{$id}")->assertRedirect("/documents/create?draft={$id}");
+        $this->get("/documents/create?draft={$id}")->assertOk();
+        $this->post('/documents', ['draft_id' => $id, 'irr_type' => 'NEW', 'site_id' => 'JKT001', 'permit_id' => 'IBC', 'autosave' => 1])->assertOk();
+        $this->get("/documents/{$id}")->assertOk();
+        $this->assertSame(1, IrrDocument::count());
+    }
+
+    public function test_berkas_tambahan_bernama_bisa_disimpan_dan_dikirim(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
+        $this->as('111001')->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'NEW', 'send' => 1, 'extra' => [$f()], 'extra_labels' => ['Surat izin'],
+            'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]])->assertSessionHasNoErrors();
+        $this->assertSame('Surat izin', IrrDocument::first()->attachments()->where('file_type', 'OTHER')->value('label'));
     }
 }

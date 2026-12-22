@@ -66,10 +66,10 @@ class HistoryReportTest extends TestCase
 
         $this->get('/admin/history?permit_id=OPN')->assertInertia(fn ($p) => $p->has('rows.data', 0));
         $this->get('/admin/history?q=tidak-ada')->assertInertia(fn ($p) => $p->has('rows.data', 0));
-        $today = now()->toDateString();
+        $today = now('Asia/Jakarta')->toDateString(); // filter riwayat memakai tanggal WIB
         $this->get("/admin/history?from={$today}&to={$today}")->assertInertia(fn ($p) => $p->has('rows.data', 2));
-        $this->get('/admin/history?from='.now()->addDay()->toDateString())->assertInertia(fn ($p) => $p->has('rows.data', 0));
-        $this->get('/admin/history?to='.now()->subDay()->toDateString())->assertInertia(fn ($p) => $p->has('rows.data', 0));
+        $this->get('/admin/history?from='.now('Asia/Jakarta')->addDay()->toDateString())->assertInertia(fn ($p) => $p->has('rows.data', 0));
+        $this->get('/admin/history?to='.now('Asia/Jakarta')->subDay()->toDateString())->assertInertia(fn ($p) => $p->has('rows.data', 0));
     }
 
     public function test_time_and_date_filter_use_wib(): void

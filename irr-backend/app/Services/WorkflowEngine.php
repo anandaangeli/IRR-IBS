@@ -26,7 +26,9 @@ class WorkflowEngine
         $this->requireRole($user, 'INITIATOR');
 
         return DB::transaction(function () use ($user, $permitId, $siteId, $month, $year, $irrType) {
-            MasterPermit::where('permit_id', $permitId)->where('is_active', true)->firstOrFail();
+            if ($permitId !== '') { // draft boleh belum memilih produk
+                MasterPermit::where('permit_id', $permitId)->where('is_active', true)->firstOrFail();
+            }
             $doc = IrrDocument::create([
                 'permit_id' => $permitId, 'site_id' => $siteId, 'irr_type' => $irrType, 'month' => $month,
                 'year' => $year, 'status' => 'DRAFT', 'created_by' => $user->id,
@@ -150,6 +152,9 @@ class WorkflowEngine
                 $this->requireRole($user, 'INITIATOR');
                 if ($user->id !== $d->created_by) {
                     throw new AuthorizationException('Hanya pembuat dokumen yang bisa mengirimnya.');
+                }
+                if (! $d->permit_id || ! $d->site_id) {
+                    throw new DomainException('Pilih produk dan site dulu sebelum mengirim.');
                 }
                 if (! $d->sequence_no) { // draft belum bernomor: nomor dibuat sekarang, bulan dan tahun ikut hari kirim
                     $permit = MasterPermit::where('permit_id', $d->permit_id)->firstOrFail();

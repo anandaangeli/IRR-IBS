@@ -1,6 +1,6 @@
 import './css/app.css';
 import { createApp, h } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 
 // Titik awal aplikasi: Inertia memetakan nama halaman dari server ke file di folder Pages
 createInertiaApp({
@@ -14,3 +14,8 @@ createInertiaApp({
         createApp({ render: () => h(App, props) }).use(plugin).mount(el);
     },
 });
+
+// Tombol Back/Forward: ambil data terbaru dari server. Salinan lama dari riwayat browser
+// kalau dipakai lagi bisa menimpa simpanan yang lebih baru.
+// setTimeout: jalan setelah Inertia, yang membatalkan semua kunjungan saat popstate
+window.addEventListener('popstate', () => setTimeout(() => router.visit(window.location.href, { replace: true, preserveState: false, preserveScroll: true })));

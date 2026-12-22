@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\ApprovalConfig;
 use App\Models\IrrDocument;
 use App\Models\MasterPermit;
-use App\Models\MasterSite;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogService;
@@ -30,14 +29,6 @@ class AdminController extends Controller
         $f = fn (string $name, string $label, string $type = 'text', array $extra = []) => ['name' => $name, 'label' => $label, 'type' => $type] + $extra;
 
         return match ($r) {
-            'sites' => [
-                'model' => MasterSite::class, 'title' => 'Master site', 'search' => ['site_id', 'site_name'], 'order' => 'site_id',
-                'fields' => [$f('site_id', 'Site ID', 'text', ['list' => 1]), $f('site_name', 'Nama site', 'text', ['list' => 1]), $f('region', 'Area', 'text', ['list' => 1]),
-                    $f('building_type', 'Tipe gedung', 'text', ['list' => 1]), $f('address', 'Alamat', 'textarea'), $f('total_floor', 'Total lantai', 'number'), $f('building_tower_count', 'Jumlah tower', 'number')],
-                'rules' => ['site_id' => ['required', 'string', 'max:50', Rule::unique('master_sites', 'site_id')->ignore($id)], 'site_name' => 'required|string|max:255', 'region' => 'nullable|string|max:100',
-                    'building_type' => 'nullable|string|max:100', 'address' => 'nullable|string|max:1000', 'total_floor' => 'nullable|integer|min:0', 'building_tower_count' => 'nullable|integer|min:0'],
-                'inUse' => fn ($m) => IrrDocument::withTrashed()->where('site_id', $m->site_id)->exists(),
-            ],
             'permits' => [
                 'model' => MasterPermit::class, 'title' => 'Master produk (permit)', 'search' => ['permit_id', 'permit_desc'], 'order' => 'permit_id',
                 'hint' => 'Kode produk (3 huruf) dipakai pada nomor dokumen. Perubahan hanya berlaku untuk dokumen baru.',
@@ -75,10 +66,14 @@ class AdminController extends Controller
             ],
             'users' => [
                 'model' => User::class, 'title' => 'Pengguna', 'search' => ['nik', 'name', 'email'], 'order' => 'nik',
-                // Pengguna boleh dihapus walau sudah punya riwayat (mis. resign): hanya ditandai terhapus, riwayat dokumen tetap utuh.
-                // Satu-satunya larangan: akun yang sedang dipakai sendiri
-                'inUse' => fn ($u) => $u->id === auth()->id(),
-                'inUseMessage' => 'Akunmu sendiri tidak bisa dihapus.',
+                // Tidak bisa dihapus: akun sendiri, sudah dipakai dokumen, atau tercatat tetap di approval matrix.
+                // Baris delegasi (punya masa berlaku) tidak menghalangi dan ikut terhapus
+                'inUse' => fn ($u) => $u->id === auth()->id()
+                    || IrrDocument::withTrashed()->where(fn ($q) => $q->where('created_by', $u->id)->orWhere('updated_by', $u->id))->exists()
+                    || DB::table('irr_attachments')->where('uploaded_by', $u->id)->exists()
+                    || DB::table('irr_approval_histories')->where('user_id', $u->id)->exists()
+                    || ApprovalConfig::where('nik', $u->nik)->whereNull('valid_fr')->whereNull('valid_to')->exists(),
+                'inUseMessage' => 'Pengguna ini sudah dipakai dokumen atau approval matrix (atau akunmu sendiri). Matikan saklar Aktif saja.',
                 'noun' => 'Pengguna',
                 // Pesan error berbahasa Indonesia beserta cara memperbaikinya
                 'messages' => [
@@ -96,7 +91,7 @@ class AdminController extends Controller
                     ['department', 'Semua departemen', array_map(fn ($v) => [$v, $v], self::DEPARTMENTS)],
                     ['is_active', 'Semua status', [['1', 'Aktif'], ['0', 'Nonaktif']]],
                 ],
-                'hint' => 'Pengguna yang resign bisa dihapus: tidak bisa masuk lagi dan dikeluarkan dari approval matrix, riwayat dokumennya tetap tersimpan. Untuk cuti, cukup matikan saklar Aktif.',
+                'hint' => 'Pengguna yang sudah dipakai dokumen atau approval matrix tidak bisa dihapus: matikan saklar Aktif saja (resign atau cuti).',
                 'fields' => [$f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111009']), $f('name', 'Nama', 'text', ['list' => 1, 'placeholder' => 'Contoh: Ananda Angeli']), $f('email', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']),
                     $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
                     $f('is_active', 'Aktif', 'checkbox', ['list' => 1]), $f('password', 'Password', 'password', ['placeholder' => 'Minimal 8 karakter'])],
