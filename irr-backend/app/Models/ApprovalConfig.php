@@ -20,7 +20,7 @@ class ApprovalConfig extends Model
     // Relasi ke master permit dan ke user (lewat NIK)
     public function permit() { return $this->belongsTo(MasterPermit::class, 'permit_id', 'permit_id'); }
 
-    public function user() { return $this->belongsTo(User::class, 'nik', 'nik'); }
+    public function user() { return $this->belongsTo(User::class, 'nik', 'nik')->withTrashed(); }
 
     /** Hanya konfigurasi yang masih berlaku hari ini. */
     public function scopeActive($q)

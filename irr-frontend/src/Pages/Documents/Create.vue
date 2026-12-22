@@ -16,7 +16,7 @@ const history = ref(null); // IRR terakhir site ini (khusus Renewal)
 watch(() => form.irr_type, (t) => {
   // Ganti jenis IRR: site tetap, riwayat Renewal dimuat ulang
   form.reuse_pnl = ''; loadHistory(t);
-  if (t === 'RENEWAL') form.extra = []; // berkas tambahan tidak berlaku untuk Renewal
+  if (t === 'RENEWAL') { form.extra = []; extraLabels.value = []; } // berkas tambahan tidak berlaku untuk Renewal
   form.files = Object.fromEntries(Object.entries(form.files).filter(([k]) => k in props.required[t])); // buang berkas yang kotaknya tidak tampil
 });
 // Hasil pencarian site, dan site yang dipilih
@@ -53,13 +53,14 @@ const siteFields = [['site_name', 'Nama site'], ['address', 'Alamat'], ['region'
 const locked = ['site_name', 'address', 'building_type']; // ikut hot pipeline, tidak boleh diubah
 // Pilih site dari hasil pencarian: isi form dengan datanya
 // Renewal: ambil IRR terakhir site yang dipilih
+const histYears = ref(5); // rentang riwayat (tahun ke belakang); 0 = semua
 const loadHistory = async (type = form.irr_type) => {
   history.value = null;
-  if (type === 'RENEWAL' && form.site_id) history.value = (await getJson(`/documents/site-history?site_id=${encodeURIComponent(form.site_id)}`)).history;
+  if (type === 'RENEWAL' && form.site_id) history.value = (await getJson(`/documents/site-history?site_id=${encodeURIComponent(form.site_id)}&years=${histYears.value}`)).history;
 };
 const pick = (s) => {
   form.reuse_pnl = '';
-  site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; changing.value = false; loadHistory();
+  site.value = s; form.site_id = s.site_id; form.site_info = Object.fromEntries(siteFields.map(([k]) => [k, s[k] ?? ''])); listOpen.value = false; siteQ.value = ''; changing.value = false; histYears.value = 5; loadHistory();
 };
 // Info site bisa diubah lewat tombol Ubah; disimpan setelah dikonfirmasi
 const draft = ref(null); // salinan yang sedang diubah, null = hanya lihat
@@ -76,12 +77,21 @@ const setFile = (type, file) => {
   fileError.value[type] = checkFile(file);
   if (!fileError.value[type]) form.files = { ...form.files, [type]: file };
 };
+const extraName = ref(''); // nama berkas tambahan, wajib diisi sebelum memilih berkas
+const extraLabels = ref([]); // nama tiap berkas tambahan, urutannya sama dengan form.extra
+const nameError = ref('');
+// Pemilih berkas baru terbuka kalau nama sudah diisi
+const guardExtra = (e) => { if (!extraName.value.trim()) { e.preventDefault(); nameError.value = 'Isi nama berkas dulu, baru pilih berkasnya.'; document.getElementById('extra-name')?.focus(); } };
 const addExtra = (e) => {
-  const files = [...form.extra, ...e.target.files]; e.target.value = '';
+  nameError.value = '';
+  const baru = [...e.target.files]; const nama = extraName.value.trim(); extraName.value = '';
+  // pasangan [berkas, nama]: berkas lama tetap dengan namanya, berkas baru memakai nama yang baru diisi
+  const pairs = [...form.extra.map((f, i) => [f, extraLabels.value[i] ?? '']), ...baru.map((f) => [f, nama])];
+  const files = pairs.map(([f]) => f); e.target.value = '';
   const errors = files.map(checkFile).filter(Boolean);
-  const ok = files.filter((f) => !checkFile(f));
-  if (ok.length > 10) errors.push('Berkas tambahan maksimal 10.');
-  form.extra = ok.slice(0, 10); fileError.value.extra = errors.join(' ');
+  const okPairs = pairs.filter(([f]) => !checkFile(f));
+  if (okPairs.length > 10) errors.push('Berkas tambahan maksimal 10.');
+  form.extra = okPairs.slice(0, 10).map(([f]) => f); extraLabels.value = okPairs.slice(0, 10).map(([, l]) => l); fileError.value.extra = errors.join(' ');
 };
 const drop = (type, e) => setFile(type, e.dataTransfer.files[0]);
 const removing = ref(null); // nomor berkas yang mau dihapus
@@ -89,7 +99,7 @@ const removing = ref(null); // nomor berkas yang mau dihapus
 const sending = ref(false);
 const send = () => {
   sending.value = false; done = true;
-  form.transform((d) => ({ ...d, send: 1 })).post('/documents', { forceFormData: true, onError: () => (done = false) });
+  form.transform((d) => ({ ...d, send: 1, extra_labels: extraLabels.value.map((l) => l.trim()) })).post('/documents', { forceFormData: true, onError: () => (done = false) });
 };
 // Draft otomatis: saat pindah halaman atau tab ditutup, isian disimpan sebagai draft (butuh produk dan site)
 let done = false; // sudah disimpan atau sengaja dibatalkan
@@ -100,7 +110,7 @@ function autoSave(unloading) {
   fd.append('send', 0); if (form.reuse_pnl) fd.append('reuse_pnl', form.reuse_pnl);
   ['permit_id', 'site_id', 'irr_type'].forEach((k) => fd.append(k, form[k]));
   Object.entries(form.site_info).forEach(([k, v]) => fd.append(`site_info[${k}]`, v ?? ''));
-  const withFiles = (f) => { Object.entries(form.files).forEach(([k, v]) => f.append(`files[${k}]`, v)); form.extra.forEach((v) => f.append('extra[]', v)); return f; };
+  const withFiles = (f) => { Object.entries(form.files).forEach(([k, v]) => f.append(`files[${k}]`, v)); form.extra.forEach((v, i) => { f.append('extra[]', v); f.append('extra_labels[]', (extraLabels.value[i] || '').trim()); }); return f; };
   // Tab ditutup: kiriman dibatasi ±64 KB, jadi kalau berkas terlalu besar yang disimpan hanya isiannya
   const big = [...Object.values(form.files), ...form.extra].reduce((n, f) => n + f.size, 0) > 60000;
   fetch('/documents', { method: 'POST', body: unloading && big ? fd : withFiles(fd), keepalive: unloading, headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrf() } });
@@ -215,13 +225,24 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
         </div>
         <div v-if="form.irr_type !== 'RENEWAL'" class="space-y-2 rounded-md border border-line bg-white p-5">
           <h2 class="font-semibold">Berkas tambahan <span class="text-sm font-normal text-mute">(opsional)</span></h2>
+          <p class="text-xs text-mute">Berkas ini boleh tidak ada. Kalau ditambahkan, nama berkasnya wajib diisi supaya jelas isinya.</p>
           <ul v-if="form.extra.length" class="divide-y divide-line text-sm">
             <li v-for="(f, i) in form.extra" :key="i" class="flex min-w-0 items-center justify-between gap-3 py-1.5">
-              <span class="flex min-w-0 items-center gap-1.5"><Paperclip class="h-3.5 w-3.5 shrink-0 text-mute" /><span class="min-w-0 truncate" :title="f.name">{{ f.name }}</span></span>
+              <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <input v-model="extraLabels[i]" type="text" maxlength="100" placeholder="Nama berkas" :aria-label="`Nama berkas ${f.name}`" class="field !w-56 !py-1 text-sm" :aria-invalid="form.errors[`extra_labels.${i}`] ? 'true' : undefined" />
+                <span class="flex min-w-0 items-center gap-1.5 text-xs text-mute"><Paperclip class="h-3.5 w-3.5 shrink-0" /><span class="min-w-0 truncate" :title="f.name">{{ f.name }}</span></span>
+              </span>
               <button type="button" class="icon-btn h-7 w-7 hover:border-brand hover:text-brand" title="Hapus" :aria-label="`Hapus ${f.name}`" @click="removing = i"><X class="h-3.5 w-3.5" /></button>
             </li>
           </ul>
-          <label class="btn-ghost cursor-pointer rounded-lg"><Paperclip class="h-4 w-4" />Pilih berkas<input type="file" multiple class="sr-only" @change="addExtra" /></label>
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="min-w-0 flex-1 basis-56">
+              <label class="label" for="extra-name">Nama berkas <span class="text-brand" aria-hidden="true">*</span></label>
+              <input id="extra-name" v-model="extraName" type="text" maxlength="100" placeholder="Contoh: Surat izin gedung" class="field" aria-required="true" :aria-invalid="nameError ? 'true' : undefined" aria-describedby="extra-name-err" @input="nameError = ''" />
+            </div>
+            <label class="btn-ghost shrink-0 cursor-pointer rounded-lg" @click="guardExtra"><Paperclip class="h-4 w-4" />Pilih berkas<input type="file" multiple class="sr-only" @change="addExtra" /></label>
+          </div>
+          <p v-if="nameError" id="extra-name-err" role="alert" class="err">{{ nameError }}</p>
           <p v-if="fileError.extra" role="alert" class="err">{{ fileError.extra }}</p>
           <p v-for="(m, k) in form.errors" :key="k" v-show="String(k).startsWith('extra')" class="err">{{ m }}</p>
         </div>
@@ -232,8 +253,11 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
     <div v-if="history" class="mt-4 overflow-hidden rounded-md border border-line bg-white text-sm">
           <div class="flex flex-wrap items-center justify-between gap-2 bg-paper px-3 py-2">
             <span class="font-medium">Riwayat site ini</span>
+            <label class="ml-auto flex items-center gap-2 text-xs text-mute">Tampilkan
+              <select v-model.number="histYears" class="rounded-md border border-line bg-white px-2 py-1 text-xs text-ink" @change="form.reuse_pnl = ''; loadHistory()"><option :value="5">5 tahun terakhir</option><option :value="10">10 tahun terakhir</option><option :value="15">15 tahun terakhir</option><option :value="0">Semua</option></select></label>
             <span v-if="history.dummy" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Berisi data contoh</span>
           </div>
+          <p v-if="!history.list.length" class="px-3 py-3 text-xs text-mute">Tidak ada riwayat dalam {{ histYears }} tahun terakhir. Pilih rentang yang lebih lama di atas.</p>
           <ul class="divide-y divide-line">
             <li v-for="h in history.list" :key="h.document_no" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3 py-2">
               <span class="min-w-0 sm:w-56"><span class="block font-medium">{{ h.year }} <span v-if="h.asli" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Asli</span></span><span class="block break-all font-mono text-xs text-mute">{{ h.document_no }}</span></span>
@@ -265,7 +289,7 @@ const leave = () => (form.isDirty ? (leaving.value = true) : router.visit('/docu
     </div>
   </form>
 
-  <ConfirmDelete v-if="removing !== null" :name="form.extra[removing].name" note="akan dihapus dari daftar unggahan." @yes="form.extra.splice(removing, 1); removing = null" @no="removing = null" />
+  <ConfirmDelete v-if="removing !== null" :name="form.extra[removing].name" note="akan dihapus dari daftar unggahan." @yes="form.extra.splice(removing, 1); extraLabels.splice(removing, 1); removing = null" @no="removing = null" />
   <ConfirmDelete v-if="sending" title="Simpan dan kirim?" yes="Ya, kirim" :icon="Send" name="Dokumen ini" note="akan dikirim ke Verifikasi 1 dan tidak bisa dihapus lagi." @yes="send" @no="sending = false" />
   <ConfirmDelete v-if="confirmEdit" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Check" :name="form.site_id" note="akan memakai data yang kamu ubah." @yes="applyEdit" @no="confirmEdit = false" />
   <ConfirmDelete v-if="leaving" title="Batalkan pembuatan dokumen?" yes="Ya, batalkan" :icon="X" name="Isian form" note="akan dibuang dan tidak disimpan sebagai draft." @yes="done = true; router.visit('/documents')" @no="leaving = false" />

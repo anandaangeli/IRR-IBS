@@ -1,6 +1,6 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Plus } from 'lucide-vue-next';
+import { Plus, User } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import DocFilter from '../../Components/DocFilter.vue';
@@ -45,7 +45,13 @@ const open = (d) => router.visit(`/documents/${d.id}`);
           </td>
           <td class="hidden md:table-cell">{{ d.permit?.permit_desc || '-' }}</td>
           <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
-          <td><StatusBadge :status="d.status" /></td>
+          <td>
+            <StatusBadge :status="d.status" />
+            <!-- posisi dokumen: siapa yang sedang ditunggu -->
+            <p v-if="d.waiting?.length" class="mt-1.5 flex max-w-[10rem] items-center gap-1 text-xs text-mute" :title="d.waiting.join(', ')">
+              <User class="h-3 w-3 shrink-0" /><span class="truncate">{{ d.waiting.join(', ') }}</span>
+            </p>
+          </td>
           <td class="hidden whitespace-nowrap text-mute xl:table-cell">{{ date(d.created_at) }}</td>
           <td class="text-right"><DocActions :doc="d" /></td>
         </tr>

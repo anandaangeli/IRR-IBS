@@ -79,7 +79,7 @@ class IrrDocument extends Model
 
     public function site() { return $this->belongsTo(MasterSite::class, 'site_id', 'site_id'); }
 
-    public function creator() { return $this->belongsTo(User::class, 'created_by'); }
+    public function creator() { return $this->belongsTo(User::class, 'created_by')->withTrashed(); }
 
     public function attachments() { return $this->hasMany(IrrAttachment::class); }
 

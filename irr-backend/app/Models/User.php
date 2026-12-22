@@ -4,17 +4,21 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    // SoftDeletes: pengguna yang dihapus (mis. resign) tidak bisa masuk lagi, tapi namanya tetap muncul di riwayat dokumen
+    use HasFactory, Notifiable, SoftDeletes;
 
     // Email diganti di menu Pengguna => alamat notifikasi di approval matrix ikut berganti
     protected static function booted(): void
     {
+        // Dihapus: keluarkan dari approval matrix supaya tidak lagi menerima giliran dokumen
+        static::deleted(fn ($u) => ApprovalConfig::where('nik', $u->nik)->delete());
         static::updated(function ($u) {
             if ($u->wasChanged('email')) {
                 ApprovalConfig::where('nik', $u->nik)->update(['email_approval' => $u->email]);

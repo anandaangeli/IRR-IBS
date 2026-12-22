@@ -17,20 +17,25 @@ const menu = computed(() => (user.value.role === 'ADMIN'
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
 
-// Layar loading di tengah: muncul langsung saat pindah halaman, simpan, atau hapus,
-// minimal tampil 0,5 detik supaya jelas, dan mengunci semua klik selama proses
+// Layar loading di tengah: simpan/hapus langsung muncul (minimal 0,5 detik); pindah halaman
+// hanya muncul bila lebih dari 300 ms. Selama tampil, semua klik terkunci
 const busy = ref('');
 let shownAt = 0;
 let cur = location.pathname + location.search; // halaman yang sedang dibuka
 sessionStorage.removeItem('prevPath'); // dibuka langsung/dimuat ulang: belum ada halaman sebelumnya
-let timer;
+let timer; // jeda menyembunyikan spinner
+let delay; // jeda sebelum spinner pindah halaman muncul
+let isGet = true;
 const off = [];
 onMounted(() => {
   off.push(router.on('start', (e) => {
     clearTimeout(timer);
+    clearTimeout(delay);
     document.activeElement?.blur(); // tombol yang sedang fokus tidak bisa ditekan Enter lagi
-    shownAt = Date.now();
-    busy.value = e.detail.visit.method === 'get' ? 'Membuka halaman…' : 'Memproses, mohon tunggu…';
+    isGet = e.detail.visit.method === 'get';
+    const show = () => { shownAt = Date.now(); busy.value = isGet ? 'Membuka halaman…' : 'Memproses, mohon tunggu…'; };
+    // Pindah halaman: spinner baru muncul bila lebih dari 300 ms; simpan/hapus: langsung
+    if (isGet) delay = setTimeout(show, 300); else show();
   }));
   // Simpan halaman sebelumnya, dipakai tombol Kembali di detail dokumen
   off.push(router.on('navigate', (e) => {
@@ -38,7 +43,9 @@ onMounted(() => {
     if (u !== cur) { sessionStorage.setItem('prevPath', cur); cur = u; }
   }));
   off.push(router.on('finish', () => {
-    timer = setTimeout(() => (busy.value = ''), Math.max(0, 500 - (Date.now() - shownAt)));
+    clearTimeout(delay); // halaman sudah siap sebelum 300 ms: spinner tidak jadi muncul
+    // Simpan/hapus tampil minimal 0,5 detik; pindah halaman tidak ada durasi minimal
+    timer = setTimeout(() => (busy.value = ''), isGet ? 0 : Math.max(0, 500 - (Date.now() - shownAt)));
   }));
 });
 onUnmounted(() => off.forEach((f) => f()));
@@ -61,7 +68,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
   <!-- Layar lebar: tinggi pas layar, yang di-scroll cuma isi halaman -->
   <div class="relative min-h-screen bg-paper lg:flex lg:h-screen lg:overflow-clip">
     <!-- Sidebar (layar lebar) -->
-    <aside class="hidden w-64 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
+    <aside class="hidden w-56 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
       <Link href="/dashboard" class="flex items-center gap-2.5">
         <span class="flex h-10 w-10 items-center justify-center rounded-[10px] border border-line bg-white"><img src="/ibs-logo.png" alt="" class="h-7 w-7" /></span>
         <span class="leading-tight"><span class="block font-semibold">IRR</span><span class="block text-xs text-mute">Document Management</span></span>
@@ -110,6 +117,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 
       <!-- Breadcrumb -->
       <div class="hidden h-14 shrink-0 items-center gap-2 border-b border-line px-8 lg:flex">
+
         <template v-for="([label, href], i) in crumbs" :key="i">
           <ChevronRight v-if="i" class="h-3.5 w-3.5 text-mute" />
           <component :is="href && i < crumbs.length - 1 ? Link : 'span'" :href="href"

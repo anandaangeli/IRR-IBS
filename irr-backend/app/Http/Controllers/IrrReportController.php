@@ -106,9 +106,12 @@ class IrrReportController extends Controller
     private function history(Request $r)
     {
         $r->validate(['from' => 'nullable|date', 'to' => 'nullable|date']);
+        // Di riwayat, filter yang dipakai adalah keputusan, bukan status dokumen saat ini
+        $r->query->remove('status');
 
         return IrrApprovalHistory::query()
             ->whereIn('irr_document_id', $this->docs($r)->select('id'))
+            ->when($r->action, fn ($q, $v) => $q->where('action', $v))
             ->when($r->from, fn ($q, $v) => $q->where('acted_at', '>=', $this->wib($v)->startOfDay()->setTimezone(config('app.timezone'))))
             ->when($r->to, fn ($q, $v) => $q->where('acted_at', '<=', $this->wib($v)->endOfDay()->setTimezone(config('app.timezone'))))
             ->with('document:id,document_no,irr_type,site_id,permit_id', 'document.site:site_id,site_name', 'user:id,name')
@@ -135,7 +138,7 @@ class IrrReportController extends Controller
     {
         $rows = $this->history($r)->paginate(20)->withQueryString()->through(fn ($h) => $this->historyRow($h));
 
-        return Inertia::render('Reports/History', ['rows' => $rows, 'filters' => $r->only('q', 'by', 'status', 'permit_id', 'type', 'from', 'to'), 'permits' => $this->permits()]);
+        return Inertia::render('Reports/History', ['rows' => $rows, 'filters' => $r->only('q', 'by', 'action', 'permit_id', 'type', 'from', 'to'), 'permits' => $this->permits()]);
     }
 
     // Unduh semua baris sesuai filter sebagai file Excel

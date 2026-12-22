@@ -10,6 +10,8 @@ import Pager from '../../Components/Pager.vue';
 defineOptions({ layout: AppLayout });
 const props = defineProps({ rows: Object, filters: Object, permits: Array });
 
+// Pilihan dropdown keputusan (kode => label, sama dengan label di tabel)
+const decisions = { SUBMIT: 'Dikirim', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
 // Rentang tanggal keputusan
 const from = ref(props.filters.from || '');
 const to = ref(props.filters.to || '');
@@ -35,7 +37,7 @@ const fmt = (iso) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', mon
   </div>
 
   <div class="mb-5 space-y-3 rounded-lg bg-paper p-3">
-    <DocFilter :filters="filters" :permits="permits" with-type @search="apply" />
+    <DocFilter :filters="filters" :permits="permits" with-type :options="decisions" option-key="action" option-label="Keputusan" option-all="Semua keputusan" @search="apply" />
     <div class="flex flex-wrap items-center gap-3 text-sm text-mute">
       <label class="flex items-center gap-2">Dari <input v-model="from" type="date" class="field !w-44" @change="apply(filters)" /></label>
       <label class="flex items-center gap-2">Sampai <input v-model="to" type="date" class="field !w-44" @change="apply(filters)" /></label>

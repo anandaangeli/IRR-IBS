@@ -24,16 +24,18 @@ watch(() => props.matrix, (m) => { if (m && !m.some((p) => p.permit_id === permi
 const noun = computed(() => (props.resource === 'users' ? ' pengguna' : ''));
 const listFields = computed(() => props.config.fields.filter((f) => f.list));
 const editing = ref(null); // null | 'new' | id
+const editRow = ref(null); // baris approval matrix yang sedang diubah
 const confirmDelete = ref(null);
 const blank = () => ({
   ...Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'checkbox' ? true : ''])),
-  ...(props.resource === 'approvals' && { permit_ids: [], lvl_approval: 1 }),
+  ...(props.resource === 'approvals' && { permit_ids: [], lvl_approval: 1, all_permits: false }),
 });
 const form = useForm(blank());
 
 // Buka form tambah (tanpa row) atau ubah (dengan row)
 function open(row) {
   editing.value = row ? row.id : 'new';
+  editRow.value = row ?? null;
   form.clearErrors();
   form.defaults(row ? Object.fromEntries(props.config.fields.map((f) => [f.name, f.type === 'password' ? '' : row[f.name] ?? (f.type === 'checkbox' ? false : '')])) : blank()).reset();
 }
@@ -52,6 +54,13 @@ const levelOptions = [
   { v: 'CHECKER1', l: 'Level 1' }, { v: 'CHECKER2', l: 'Level 2' },
   { v: 'APPROVAL', l: 'Level 3' },
 ];
+// Jumlah produk yang punya baris sama persis (orang, level, langkah, masa berlaku) dengan yang sedang diubah
+const samaEdit = computed(() => {
+  const d = editRow.value;
+  if (!isMatrix.value || !d || editing.value === 'new') return 0;
+  const key = (i) => [i.nik, i.type, i.lvl_approval, i.valid_fr, i.valid_to].join('|');
+  return (props.matrix ?? []).filter((p) => p.steps.some((s) => s.items.some((i) => key(i) === key(d)))).length;
+});
 const pakaiLangkah = computed(() => form.type === 'APPROVAL');
 // Checker selalu langkah 1; Approval default langkah 1 kalau belum diisi
 watch(() => form.type, (t) => { if (isMatrix.value && (t !== 'APPROVAL' || !form.lvl_approval)) form.lvl_approval = 1; });
@@ -137,7 +146,7 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
   </div>
   <Pager v-if="!matrix" :page="rows" unit="data" />
 
-  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" :busy="removing" :yes="noun ? `Hapus${noun}` : undefined" @yes="remove(deleting.id)" @no="confirmDelete = null" />
+  <ConfirmDelete v-if="deleting" :name="deleting.name || deleting.permit_id" :note="noun ? 'tidak bisa masuk lagi dan dikeluarkan dari approval matrix. Riwayat dokumennya tetap tersimpan.' : undefined" :busy="removing" :yes="noun ? `Hapus${noun}` : undefined" @yes="remove(deleting.id)" @no="confirmDelete = null" />
 
   <ConfirmDelete v-if="confirmExpired" :name="`${expired.length} delegasi kedaluwarsa`" note="di semua produk akan dihapus dan tidak bisa dikembalikan." :busy="removing" @yes="removeExpired" @no="confirmExpired = false" />
 
@@ -205,6 +214,10 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
           <p v-if="form.errors[f.name]" :id="`err-${f.name}`" class="err">{{ form.errors[f.name] }}</p>
         </div>
         </template>
+        <!-- ubah sekaligus di semua produk yang barisnya sama persis -->
+        <label v-if="samaEdit > 1" class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft sm:col-span-2">
+          <input v-model="form.all_permits" type="checkbox" class="accent-brand" />Ubah juga di semua produk ({{ samaEdit }} produk)
+        </label>
       </div>
 
       <div class="flex justify-end gap-2 border-t border-line bg-paper px-5 py-3">

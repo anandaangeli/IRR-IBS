@@ -16,5 +16,5 @@ class IrrApprovalHistory extends Model
     // Relasi ke dokumen induk
     public function document() { return $this->belongsTo(IrrDocument::class, 'irr_document_id'); }
 
-    public function user() { return $this->belongsTo(User::class); }
+    public function user() { return $this->belongsTo(User::class)->withTrashed(); }
 }

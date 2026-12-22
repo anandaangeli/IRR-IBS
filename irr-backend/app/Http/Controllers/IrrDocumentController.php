@@ -76,6 +76,8 @@ class IrrDocumentController extends Controller
         $docs->getCollection()->each(function ($d) use ($r) {
             $a = $this->wf->actions($d, $r->user());
             $d->setAttribute('acts', ['edit' => (bool) array_intersect($a, ['edit', 'upload']), 'delete' => in_array('delete', $a)]);
+            // Nama pihak yang sedang ditunggu, ditampilkan di bawah status
+            $d->setAttribute('waiting', $this->wf->waitingFor($d));
         });
 
         $years = IrrDocument::involving($r->user())->distinct()->orderByDesc('year')->pluck('year');
@@ -117,7 +119,12 @@ class IrrDocumentController extends Controller
         }
         $siteId = (string) $r->query('site_id');
         $d = $this->lastApproved($siteId);
-        $files = $d ? $d->attachments()->where('is_current', true)->whereIn('file_type', [...array_keys(self::REQUIRED), 'INITIALED_PARAF'])->get() : collect();
+        // Rentang riwayat: default 5 tahun ke belakang; years=0 berarti semua
+        $years = $r->query('years') === null ? 5 : max(0, (int) $r->query('years'));
+        $min = $years > 0 ? now()->year - $years : null;
+        $inRange = fn ($y) => $min === null || $y >= $min;
+        $shown = $d && $inRange($d->year) ? $d : null; // IRR asli hanya tampil bila masuk rentang
+        $files = $shown ? $shown->attachments()->where('is_current', true)->whereIn('file_type', [...array_keys(self::REQUIRED), 'INITIALED_PARAF'])->get() : collect();
         $pnl = $files->firstWhere('file_type', 'PNL_HISTORY');
         $summary = $files->firstWhere('file_type', 'INITIALED_PARAF');
         $url = fn ($a) => $a ? "/attachments/{$a->id}/view" : null;
@@ -127,12 +134,14 @@ class IrrDocumentController extends Controller
 
             return ['label' => self::REQUIRED[$type], 'url' => $see($a), 'note' => $a ? 'Word/Excel tidak bisa dipratinjau' : 'Tidak ada di dokumen ini'];
         }, self::REQUIRED_NEW);
-        $list = $d ? [['year' => $d->year, 'document_no' => $d->document_no, 'asli' => true, 'pnl_url' => "/documents/{$d->id}/pre-irr?final=1", 'summary_url' => $url($summary), 'docs' => $docs]] : [];
+        $list = $shown ? [['year' => $d->year, 'document_no' => $d->document_no, 'asli' => true, 'pnl_url' => "/documents/{$d->id}/pre-irr?final=1", 'summary_url' => $url($summary), 'docs' => $docs]] : [];
 
         $dummy = config('services.pnl_history.dummy') && $siteId !== '';
-        $old = $dummy ? array_values(array_filter(app(DummyPnlHistory::class)->list($siteId), fn ($h) => ! $d || $h['year'] < $d->year)) : [];
+        $all = $dummy ? array_values(array_filter(app(DummyPnlHistory::class)->list($siteId), fn ($h) => ! $d || $h['year'] < $d->year)) : [];
+        $old = array_values(array_filter($all, fn ($h) => $inRange($h['year'])));
         $list = [...$list, ...$old];
-        if (! $list) {
+        // Tidak ada riwayat sama sekali (di rentang mana pun): sembunyikan kotaknya
+        if (! $d && ! $all) {
             return ['history' => null];
         }
 
@@ -141,7 +150,7 @@ class IrrDocumentController extends Controller
             : ($old ? ['id' => DummyPnlHistory::REUSE_ID, 'original_name' => "pnl-contoh-{$old[0]['year']}.pdf", 'year' => $old[0]['year'], 'url' => $old[0]['pnl_url'], 'dummy' => true] : null);
 
         return ['history' => [
-            'dummy' => (bool) $old, 'document_no' => $list[0]['document_no'], 'year' => $list[0]['year'], 'list' => $list, 'pnl' => $reuse,
+            'dummy' => (bool) $old, 'document_no' => $list[0]['document_no'] ?? null, 'year' => $list[0]['year'] ?? null, 'list' => $list, 'pnl' => $reuse, 'years' => $years,
         ]];
     }
 
@@ -173,7 +182,12 @@ class IrrDocumentController extends Controller
         $rules['reuse_pnl'] = 'nullable|integer'; // Renewal: pakai Riwayat P&L dari IRR terakhir
         $rules['extra'] = 'nullable|array|max:10';
         $rules['extra.*'] = self::FILE_RULE;
-        $data = $r->validate($rules);
+        // Berkas tambahan boleh tidak ada, tapi tiap berkas wajib diberi nama supaya jelas isinya
+        // (draft otomatis tetap tersimpan walau nama belum diisi; wajib saat dikirim)
+        $kirim = $r->boolean('send');
+        $rules['extra_labels'] = ($kirim ? 'nullable|required_with:extra|' : 'nullable|').'array|size:'.count((array) $r->input('extra', []));
+        $rules['extra_labels.*'] = ($kirim ? 'required' : 'nullable').'|string|max:100';
+        $data = $r->validate($rules, ['extra_labels.*.required' => 'Nama berkas tambahan wajib diisi.', 'extra_labels.size' => 'Nama berkas tambahan wajib diisi.', 'extra_labels.required_with' => 'Nama berkas tambahan wajib diisi.']);
 
         $reuse = null;
         // P&L contoh hanya berlaku untuk Renewal yang belum punya berkas P&L asli
@@ -227,8 +241,8 @@ class IrrDocumentController extends Controller
                     'file_size' => strlen($pdf), 'mime_type' => 'application/pdf', 'uploaded_by' => $r->user()->id]);
                 AuditLogService::record('UPLOAD_FILE', "Salin {$name} dari data contoh", $doc, null, ['file' => $name, 'type' => 'PNL_HISTORY']);
             }
-            foreach ($data['extra'] ?? [] as $file) {
-                $this->attach($doc, 'OTHER', $file);
+            foreach ($data['extra'] ?? [] as $i => $file) {
+                $this->attach($doc, 'OTHER', $file, null, trim($data['extra_labels'][$i] ?? '') ?: null);
             }
 
             return $doc;
@@ -311,9 +325,10 @@ class IrrDocumentController extends Controller
     public function extra(Request $r, IrrDocument $document)
     {
         abort_unless(array_intersect(['upload', 'edit'], $this->wf->actions($document, $r->user())), 403);
-        $files = $r->validate(['files' => 'required|array|min:1|max:10', 'files.*' => 'required|'.self::FILE_RULE])['files'];
+        $data = $r->validate(['files' => 'required|array|min:1|max:10', 'files.*' => 'required|'.self::FILE_RULE, 'label' => 'required|string|max:100'], ['label.required' => 'Nama berkas wajib diisi dulu.']);
+        $files = $data['files'];
         foreach ($files as $file) {
-            $this->attach($document, 'OTHER', $file);
+            $this->attach($document, 'OTHER', $file, null, trim($data['label']) ?: null); // satu nama untuk berkas yang dipilih bersamaan
         }
 
         return back()->with('success', count($files).' berkas ditambahkan.');
@@ -498,7 +513,7 @@ class IrrDocumentController extends Controller
     }
 
     // Simpan berkas ke storage dan catat di database
-    private function attach(IrrDocument $doc, string $type, UploadedFile $file, ?IrrAttachment $old = null): void
+    private function attach(IrrDocument $doc, string $type, UploadedFile $file, ?IrrAttachment $old = null, ?string $label = null): void
     {
         // Jenis wajib: unggah ulang menjadi versi baru, versi lama diarsipkan (tetap bisa diunduh).
         // Selama Draft, ganti berkas tidak membuat riwayat versi (audit log Admin tetap mencatat unggahan).
@@ -517,6 +532,7 @@ class IrrDocumentController extends Controller
         }
         $att = $doc->attachments()->create([
             'file_type' => $type,
+            'label' => $label ?? $old?->label, // ganti berkas tambahan: nama lama dipertahankan
             'version' => $version,
             'replaces_id' => $old && $doc->status !== 'DRAFT' ? $old->id : null,
             'original_name' => $file->getClientOriginalName(),

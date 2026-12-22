@@ -37,7 +37,7 @@ h1.font-bold { font-weight: 600; letter-spacing: -0.6px; }
 .rich .indent-1 { margin-left: 2rem; } .rich .indent-2 { margin-left: 4rem; } .rich .indent-3 { margin-left: 6rem; } .rich .indent-4 { margin-left: 8rem; } .rich .indent-5 { margin-left: 10rem; }
 /* editor: huruf besar (16px) supaya mudah dibaca saat mengisi, lebih tinggi, fokus biru */
 :root { --ck-border-radius: 6px; --ck-color-base-border: #DCDFE4; --ck-color-focus-border: #003399; --ck-font-face: 'Public Sans', system-ui, sans-serif; }
-.ck-editor__editable { min-height: 13rem; max-height: 26rem; }
+.ck-editor__editable { min-height: 13rem; max-height: 16rem; }
 .ck-editor__editable.ck-content { padding: .75rem 1rem !important; font-family: 'Public Sans', system-ui, sans-serif; font-size: 1rem; line-height: 1.6; }
 .ck-content p { margin: 0 0 6px; }
 .ck-content ul { list-style: disc; padding-left: 1.5rem; } .ck-content ol { list-style: decimal; padding-left: 1.5rem; }
@@ -52,3 +52,7 @@ h1.font-bold { font-weight: 600; letter-spacing: -0.6px; }
 
 /* Pop up konfirmasi */
 @keyframes pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+
+/* Tabel: garis antar baris lebih tegas, ditambah garis pemisah antar kolom */
+tbody.divide-line > tr:not([hidden]) ~ tr:not([hidden]) { border-color: #C3C8D0; }
+table td + td, table th + th { border-left: 1px solid #E3E6EA; }

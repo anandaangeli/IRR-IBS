@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\ApprovalConfig;
-use App\Models\IrrApprovalHistory;
-use App\Models\IrrAttachment;
 use App\Models\IrrDocument;
 use App\Models\MasterPermit;
 use App\Models\MasterSite;
@@ -61,7 +59,7 @@ class AdminController extends Controller
                     $f('type', 'Level', 'select', ['list' => 1, 'options' => ['CHECKER1', 'CHECKER2', 'APPROVAL']]), $f('lvl_approval', 'Langkah', 'number', ['list' => 1]),
                     $f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111002']), $f('valid_fr', 'Berlaku dari', 'date', ['list' => 1]), $f('valid_to', 'Berlaku sampai', 'date', ['list' => 1])],
                 'rules' => ['permit_id' => 'required|exists:master_permits,permit_id', 'type' => 'required|in:CHECKER1,CHECKER2,APPROVAL', 'lvl_approval' => 'required|integer|min:1',
-                    'nik' => 'required|exists:users,nik', 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
+                    'nik' => ['required', Rule::exists('users', 'nik')->whereNull('deleted_at')], 'valid_fr' => 'nullable|date', 'valid_to' => 'nullable|date|after_or_equal:valid_fr'],
                 'messages' => [
                     'required' => ':Attribute wajib diisi.',
                     'permit_ids.required' => 'Pilih minimal satu produk.',
@@ -77,13 +75,10 @@ class AdminController extends Controller
             ],
             'users' => [
                 'model' => User::class, 'title' => 'Pengguna', 'search' => ['nik', 'name', 'email'], 'order' => 'nik',
-                // Akun yang sudah punya riwayat tidak boleh dihapus, cukup dinonaktifkan
-                'inUse' => fn ($u) => $u->id === auth()->id()
-                    || IrrDocument::withTrashed()->where('created_by', $u->id)->orWhere('updated_by', $u->id)->exists()
-                    || IrrAttachment::where('uploaded_by', $u->id)->exists()
-                    || IrrApprovalHistory::where('user_id', $u->id)->exists()
-                    || ApprovalConfig::where('nik', $u->nik)->exists(),
-                'inUseMessage' => 'Pengguna ini tidak bisa dihapus: sudah dipakai di dokumen atau approval matrix, atau ini akunmu sendiri. Matikan saklar Aktif saja.',
+                // Pengguna boleh dihapus walau sudah punya riwayat (mis. resign): hanya ditandai terhapus, riwayat dokumen tetap utuh.
+                // Satu-satunya larangan: akun yang sedang dipakai sendiri
+                'inUse' => fn ($u) => $u->id === auth()->id(),
+                'inUseMessage' => 'Akunmu sendiri tidak bisa dihapus.',
                 'noun' => 'Pengguna',
                 // Pesan error berbahasa Indonesia beserta cara memperbaikinya
                 'messages' => [
@@ -101,7 +96,7 @@ class AdminController extends Controller
                     ['department', 'Semua departemen', array_map(fn ($v) => [$v, $v], self::DEPARTMENTS)],
                     ['is_active', 'Semua status', [['1', 'Aktif'], ['0', 'Nonaktif']]],
                 ],
-                'hint' => 'Pengguna yang sudah pernah dipakai tidak bisa dihapus. Matikan saklar Aktif saja.',
+                'hint' => 'Pengguna yang resign bisa dihapus: tidak bisa masuk lagi dan dikeluarkan dari approval matrix, riwayat dokumennya tetap tersimpan. Untuk cuti, cukup matikan saklar Aktif.',
                 'fields' => [$f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111009']), $f('name', 'Nama', 'text', ['list' => 1, 'placeholder' => 'Contoh: Ananda Angeli']), $f('email', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']),
                     $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
                     $f('is_active', 'Aktif', 'checkbox', ['list' => 1]), $f('password', 'Password', 'password', ['placeholder' => 'Minimal 8 karakter'])],
@@ -262,11 +257,22 @@ class AdminController extends Controller
         if (array_key_exists('password', $data) && ! $data['password']) {
             unset($data['password']); // kosong = tidak diubah
         }
-        $old = collect($m->only(array_keys($data)))->except('password')->all();
-        $m->update($data);
-        AuditLogService::record('MASTER_DATA', "Ubah {$d['title']} #{$id}", null, $old, collect($data)->except('password')->all());
+        // Approval matrix bisa sekalian diubah di semua produk: baris dengan orang, level, langkah, dan masa berlaku yang sama
+        // (dicari sebelum diubah); produk tiap baris lain tidak berubah
+        $rows = collect([$m]);
+        if ($resource === 'approvals' && $r->boolean('all_permits')) {
+            $rows = ApprovalConfig::where($m->only('nik', 'type', 'lvl_approval'))->get()
+                ->filter(fn ($c) => $c->id === $m->id || ($c->valid_fr?->toDateString() === $m->valid_fr?->toDateString()
+                    && $c->valid_to?->toDateString() === $m->valid_to?->toDateString()));
+        }
+        foreach ($rows as $row) {
+            $new = $row->id === $m->id ? $data : collect($data)->except('permit_id')->all();
+            $old = collect($row->only(array_keys($new)))->except('password')->all();
+            $row->update($new);
+            AuditLogService::record('MASTER_DATA', "Ubah {$d['title']} #{$row->id}", null, $old, collect($new)->except('password')->all());
+        }
 
-        return back()->with('success', ($d['noun'] ?? 'Data').' disimpan.');
+        return back()->with('success', $rows->count() > 1 ? "Disimpan di {$rows->count()} produk." : ($d['noun'] ?? 'Data').' disimpan.');
     }
 
     // Hapus data, kecuali sudah dipakai dokumen atau resource tidak boleh dihapus

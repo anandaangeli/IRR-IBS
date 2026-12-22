@@ -44,6 +44,18 @@ const backTo = (() => {
 const back = () => router.visit(backTo.url);
 // Budget di Verifikasi 2: Kirim belum ada karena Summary Review belum diunggah
 const needSummary = computed(() => has('paraf') && !has('submit') && !parafFile.value);
+// Berkas wajib yang belum diunggah oleh pengunggah (Kirim tidak bisa dilanjutkan)
+const needFiles = computed(() => has('upload') && !isApprover && props.missing.length > 0);
+// Gulir ke bagian yang wajib diisi dan beri sorotan sebentar supaya mudah ditemukan
+const goTo = (sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('ring-2', 'ring-brand', 'ring-offset-2');
+  setTimeout(() => el.classList.remove('ring-2', 'ring-brand', 'ring-offset-2'), 2000);
+};
+// Tombol Kirim: kalau berkas wajib belum lengkap, arahkan ke tempat unggah, bukan membuka konfirmasi
+const trySubmit = () => (needFiles.value ? goTo('[data-wajib]') : (modal.value = 'submit'));
 const busy = ref(false); // cegah klik ganda saat permintaan berjalan
 // Kirim aksi alur (submit/approve/reject) ke server; tombol dikunci selama proses
 const doAction = (path, data = {}) => router.post(`/documents/${props.doc.id}/${path}`, data, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => { modal.value = null; reason.value = ''; }, preserveScroll: true });
@@ -66,7 +78,11 @@ const confirmAction = async () => {
 };
 // Unggah berkas wajib, berkas tambahan, dan PDF paraf
 const upload = (type, e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/attachments`, { file_type: type, file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
-const addExtra = (e) => { const files = [...e.target.files]; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
+const extraName = ref(''); // nama berkas tambahan, wajib diisi sebelum memilih berkas
+const nameError = ref('');
+// Pemilih berkas baru terbuka kalau nama sudah diisi
+const guardExtra = (e) => { if (!extraName.value.trim()) { e.preventDefault(); nameError.value = 'Isi nama berkas dulu, baru pilih berkasnya.'; document.getElementById('extra-name')?.focus(); } };
+const addExtra = (e) => { const files = [...e.target.files]; nameError.value = ''; if (files.length) router.post(`/documents/${props.doc.id}/extra`, { files, label: extraName.value.trim() }, { forceFormData: true, preserveScroll: true, onSuccess: () => (extraName.value = ''), onError: (er) => (nameError.value = er.label || '') }); e.target.value = ''; };
 const uploadParaf = (e) => { const file = e.target.files[0]; if (file) router.post(`/documents/${props.doc.id}/paraf`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 // Berkas paraf terbaru yang masih berlaku
 const parafFile = computed(() => props.doc.attachments.filter((a) => a.file_type === 'INITIALED_PARAF' && a.is_current).at(-1));
@@ -127,7 +143,11 @@ const saveSite = () => { confirmSite.value = false; siteForm.put(`/documents/${p
 // Lihat langsung di tab baru hanya untuk PDF dan gambar; Excel/Word cukup diunduh.
 const viewable = (a) => /^(application\/pdf|image\/)/.test(a.mime_type || '');
 // Hanya versi berkas yang berlaku; versi lama ada di older()
-const currentFiles = computed(() => props.doc.attachments.filter((a) => a.is_current));
+// Urutan tetap walau berkas diganti: jenis wajib mengikuti urutan daftar wajib, lalu Summary Review,
+// lalu berkas tambahan menurut berkas pertamanya (rantai penggantian ditelusuri sampai awal)
+const rootId = (a) => { let o = a; for (let n = 0; o.replaces_id && n < 50; n++) { const p = props.doc.attachments.find((x) => x.id === o.replaces_id); if (!p) break; o = p; } return o.id; };
+const slot = (a) => { const i = Object.keys(props.required).indexOf(a.file_type); return i >= 0 ? i : a.file_type === 'INITIALED_PARAF' ? 1000 : 2000 + rootId(a); };
+const currentFiles = computed(() => props.doc.attachments.filter((a) => a.is_current).sort((x, y) => slot(x) - slot(y)));
 const emptyTypes = computed(() => Object.keys(props.required).filter((t) => !currentFiles.value.some((a) => a.file_type === t)));
 // Approver: berkas dikelompokkan menurut peran pengunggah versi pertama, jadi berkas yang diganti
 // tetap di kelompok asalnya; kelompok kosong tidak ditampilkan
@@ -151,7 +171,7 @@ const timeline = computed(() => [
   ...props.doc.histories,
   ...props.doc.attachments.filter((a) => a.version > 1).map((a) => {
     const old = props.doc.attachments.find((o) => (a.replaces_id ? o.id === a.replaces_id : o.file_type === a.file_type && o.version === a.version - 1));
-    const label = props.required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type;
+    const label = props.required[a.file_type] || (a.label ? `Tambahan: ${a.label}` : { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type]) || a.file_type;
     return { id: `file-${a.id}`, acted_at: a.created_at, user: a.uploader, stage: roleStage[a.uploader?.role], action: 'REPLACE', reason: `${label}: ${old ? `${old.original_name} → ` : ''}${a.original_name} (v${a.version})` };
   }),
 ].sort((x, y) => new Date(x.acted_at) - new Date(y.acted_at)));
@@ -207,9 +227,9 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
           <button v-if="has('delete')" class="btn-ghost rounded-lg !text-brand-dark" @click="modal = 'delete'"><Trash2 class="h-4 w-4" />Hapus draft</button>
           <button v-if="has('reject')" class="btn-ghost rounded-lg !border-brand !text-brand-dark hover:!bg-brand-soft" @click="modal = 'reject'"><X class="h-4 w-4" />Tolak</button>
           <button v-if="has('approve')" class="btn rounded-lg bg-emerald-600 text-white hover:bg-emerald-700" @click="modal = 'approve'"><Check class="h-4 w-4" />Setujui</button>
-          <button v-if="has('submit')" class="btn-brand rounded-lg" @click="modal = 'submit'"><Send class="h-4 w-4" />{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
+          <button v-if="has('submit')" class="btn-brand rounded-lg" @click="trySubmit"><Send class="h-4 w-4" />{{ doc.status === 'REVISION_REQUIRED' ? 'Kirim ulang' : 'Kirim' }}</button>
         <!-- Budget: Kirim baru aktif setelah Summary Review diunggah -->
-        <button v-else-if="needSummary" class="btn-brand cursor-not-allowed rounded-lg opacity-40" disabled title="Unggah Summary Review (PDF) dulu"><Send class="h-4 w-4" />Kirim</button>
+        <button v-else-if="needSummary" class="btn-brand rounded-lg opacity-60" title="Summary Review wajib diunggah dulu. Klik untuk menuju ke sana" @click="goTo('#summary-review')"><Send class="h-4 w-4" />Kirim</button>
         </template>
       </div>
     </div>
@@ -240,7 +260,7 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
           <button v-if="!editSite" type="button" class="btn-ghost rounded-lg" @click="editSite = true"><Pencil class="h-4 w-4" />Ubah</button>
         </div>
         <dl v-if="!editSite" class="mt-4 grid gap-x-6 gap-y-3 rounded-md bg-paper p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words text-sm font-medium">{{ show(siteData[k]) }}</dd></div>
+          <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'"><dt class="text-xs font-medium text-slate-600">{{ l }}</dt><dd class="mt-0.5 break-words text-sm font-medium">{{ show(siteData[k]) }}</dd></div>
         </dl>
         <form v-else class="mt-4 grid gap-3 rounded-md border border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="confirmSite = true">
           <div v-for="[k, l] in siteFields" :key="k" :class="['site_name', 'address'].includes(k) && 'sm:col-span-2'">
@@ -302,32 +322,32 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
         </form>
 
         <!-- Tampilan baca: meniru lembar P&L cetak -->
-        <div v-else class="overflow-hidden rounded-md border border-line">
-          <div class="grid md:grid-cols-[26fr_40fr_34fr] md:divide-x md:divide-line [&>*]:min-w-0">
+        <div v-else class="overflow-hidden rounded-md [&_.kv]:border-[#B4BAC4] [&_.kv]:px-1.5 [&_.kv:nth-child(odd)]:bg-slate-50 border border-[#9AA1AD]">
+          <div class="grid md:grid-cols-3 md:divide-x md:divide-[#9AA1AD] [&>*]:min-w-0">
             <div>
-              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Site Information</h3>
-              <dl class="grid grid-cols-2 gap-x-3 gap-y-2 px-4 py-3 text-sm">
-                <div v-for="[l, v, wide] in siteRows" :key="l" :class="wide ? 'col-span-2' : ''"><dt class="text-xs text-mute">{{ l }}</dt><dd class="mt-0.5 break-words">{{ v }}</dd></div>
+              <h3 class="border-b border-[#9AA1AD] bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Site Information</h3>
+              <dl class="grid grid-cols-2 gap-x-3 px-4 py-1 text-sm">
+                <div v-for="[l, v, wide] in siteRows" :key="l" class="border-b border-[#B4BAC4] py-2 last:border-b-0" :class="wide ? 'col-span-2' : ''"><dt class="text-xs font-medium text-slate-600">{{ l }}</dt><dd class="mt-0.5 break-words">{{ v }}</dd></div>
               </dl>
             </div>
-            <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Technical Information</h3>
+            <div class="border-t border-[#9AA1AD] md:border-t-0">
+              <h3 class="border-b border-[#9AA1AD] bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Technical Information</h3>
               <div class="min-w-0 px-3 py-2">
                 <div class="rich break-words py-1" v-html="technicalView || '-'"></div>
               </div>
             </div>
-            <div class="border-t border-line md:border-t-0">
-              <h3 class="border-b border-line bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
+            <div class="border-t border-[#9AA1AD] md:border-t-0">
+              <h3 class="border-b border-[#9AA1AD] bg-blue-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-blue-800">Financial Summary <span class="font-normal text-mute">(Rp)</span></h3>
               <div class="px-4 py-2 text-sm">
                 <div v-for="(x, i) in doc.financial_info?.extra || []" :key="`x${i}`" class="kv"><span>{{ x.title }}</span><span class="tabular-nums">{{ show(x.value) }}</span></div>
                 <p v-if="!doc.financial_info?.extra?.length" class="py-1 text-mute">-</p>
                 <div class="mt-3 rounded border border-ink px-3 py-1">
-                  <div v-for="[k, l, kind] in finResult" :key="k" class="kv !border-line/60 font-semibold"><span class="!text-ink">{{ l.replace(' (%)', '') }}</span><span class="tabular-nums">{{ val(doc.financial_info?.[k], kind) }}</span></div>
+                  <div v-for="[k, l, kind] in finResult" :key="k" class="kv !border-[#B4BAC4] font-semibold"><span class="!text-ink">{{ l.replace(' (%)', '') }}</span><span class="tabular-nums">{{ val(doc.financial_info?.[k], kind) }}</span></div>
                 </div>
               </div>
             </div>
           </div>
-          <div class="border-t border-line px-4 py-3 text-sm">
+          <div class="border-t border-[#9AA1AD] px-4 py-3 text-sm">
             <div class="font-semibold">Notes</div>
             <div class="rich mt-1" v-html="doc.footnote || '-'"></div>
           </div>
@@ -356,13 +376,13 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
       </section>
 
       <!-- Berkas -->
-      <section v-for="g in fileGroups" :key="g.key" class="rounded-md border border-line bg-white p-6">
+      <section v-for="g in fileGroups" :key="g.key" class="rounded-md border border-[#9AA1AD] bg-white p-6">
         <h2 class="card-title">{{ g.title }}</h2>
-        <ul class="divide-y divide-line text-sm">
+        <ul class="divide-y divide-[#B4BAC4] text-sm">
           <li v-for="a in g.files" :key="a.id" class="min-w-0 py-2">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_12rem_4.5rem_11rem]">
               <span class="flex min-w-0 items-center gap-2 font-medium"><FileText class="h-4 w-4 shrink-0 text-mute" /><span class="truncate" :title="a.original_name">{{ a.original_name }}</span><span v-if="a.version > 1" class="rounded bg-paper px-1.5 text-xs font-normal text-mute">v{{ a.version }}</span></span>
-              <span class="order-3 col-span-2 pl-6 text-mute sm:order-none sm:col-span-1 sm:pl-0">{{ required[a.file_type] || { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type] || a.file_type }}<span v-if="a.uploader" class="block text-xs">oleh {{ a.uploader.name }}, {{ fmt(a.created_at) }}</span></span>
+              <span class="order-3 col-span-2 pl-6 text-mute sm:order-none sm:col-span-1 sm:pl-0">{{ required[a.file_type] || (a.label ? `Tambahan: ${a.label}` : { INITIALED_PARAF: 'Summary Review', OTHER: 'Tambahan' }[a.file_type]) || a.file_type }}<span v-if="a.uploader" class="block text-xs">oleh {{ a.uploader.name }}, {{ fmt(a.created_at) }}</span></span>
               <span class="hidden text-right tabular-nums text-mute sm:block">{{ kb(a.file_size) }}</span>
               <span class="flex justify-end gap-2">
                 <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Lihat" :aria-label="`Lihat ${a.original_name}`"><Eye class="h-4 w-4" /></a>
@@ -389,18 +409,26 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
         </ul>
         <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
         <!-- unggah berkas wajib yang belum ada; yang sudah ada diganti lewat tombol di barisnya -->
-        <div v-if="!isApprover && has('upload') && emptyTypes.length" class="mt-4 border-t border-line pt-4 text-sm">
+        <div v-if="!isApprover && has('upload') && emptyTypes.length" data-wajib class="mt-4 rounded-md border-t border-[#B4BAC4] pt-4 text-sm">
           <div class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
-            <label v-for="type in emptyTypes" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed border-line px-3 py-2.5 hover:border-ink focus-within:ring-2 focus-within:ring-blue-600">
+            <label v-for="type in emptyTypes" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed border-[#9AA1AD] px-3 py-2.5 hover:border-ink focus-within:ring-2 focus-within:ring-blue-600">
               <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-paper text-mute"><Upload class="h-4 w-4" /></span>
               <span class="min-w-0"><span class="block font-medium">{{ required[type] }}</span><span class="block text-xs text-mute">Klik untuk pilih berkas</span></span>
               <input type="file" class="sr-only" @change="upload(type, $event)" />
             </label>
           </div>
         </div>
-        <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-line pt-4 text-sm">
+        <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-[#B4BAC4] pt-4 text-sm">
           <span class="label">Tambah berkas pendukung <span class="font-normal text-mute">(opsional)</span></span>
-          <label class="btn-ghost flex w-full cursor-pointer justify-center rounded-lg border-dashed"><Paperclip class="h-4 w-4" />Tambah berkas<input id="extra" type="file" multiple class="sr-only" @change="addExtra" /></label>
+          <p class="mb-2 text-xs text-mute">Berkas ini boleh tidak ada. Kalau ditambahkan, nama berkasnya wajib diisi supaya jelas isinya.</p>
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="min-w-0 flex-1 basis-56">
+              <label class="label" for="extra-name">Nama berkas <span class="text-brand" aria-hidden="true">*</span></label>
+              <input id="extra-name" v-model="extraName" type="text" maxlength="100" placeholder="Contoh: Surat izin gedung" class="field" aria-required="true" :aria-invalid="nameError ? 'true' : undefined" aria-describedby="extra-name-err" @input="nameError = ''" />
+            </div>
+            <label class="btn-ghost shrink-0 cursor-pointer rounded-lg" @click="guardExtra"><Paperclip class="h-4 w-4" />Pilih berkas<input id="extra" type="file" multiple class="sr-only" @change="addExtra" /></label>
+          </div>
+          <p v-if="nameError" id="extra-name-err" role="alert" class="err">{{ nameError }}</p>
         </div>
       </section>
     </div>
