@@ -36,3 +36,10 @@ node_modules
 /public
 docs/assets/
 docs/superpowers/
+
+# Berkas alat bantu lokal, tidak ikut repo
+/.agents/
+/.claude/
+/.remember/
+/skills-lock.json
+CLAUDE.md
