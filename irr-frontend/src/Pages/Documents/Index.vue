@@ -1,6 +1,6 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Plus, User } from 'lucide-vue-next';
+import { Plus } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import DocFilter from '../../Components/DocFilter.vue';
@@ -34,7 +34,7 @@ const open = (d) => router.visit(`/documents/${d.id}`);
     <table class="w-full text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
         <tr class="[&>th]:whitespace-nowrap [&>th]:px-3 md:[&>th]:px-4 [&>th]:py-3">
-          <th>Dokumen</th><th class="hidden md:table-cell">Produk</th><th class="hidden w-24 md:table-cell">Jenis</th><th class="md:w-40">Status</th><th class="hidden w-32 xl:table-cell">Dibuat</th><th class="text-right md:w-32">Aksi</th>
+          <th>Dokumen</th><th class="hidden md:table-cell">Produk</th><th class="hidden w-24 md:table-cell">Jenis</th><th class="md:w-40">Status</th><th>Menunggu</th><th class="hidden w-32 xl:table-cell">Dibuat</th><th class="text-right md:w-32">Aksi</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
@@ -43,19 +43,21 @@ const open = (d) => router.visit(`/documents/${d.id}`);
             <span class="font-mono font-medium">{{ d.document_no }}</span><span v-if="d.revised" class="text-mute"> (rev)</span>
             <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site?.site_name }}</p>
           </td>
-          <td class="hidden md:table-cell">{{ d.permit?.permit_desc || '-' }}</td>
+          <!-- produk cukup kodenya; nama lengkap muncul saat disorot -->
+          <td class="hidden md:table-cell" :title="d.permit?.permit_desc">{{ d.permit_id || '-' }}</td>
           <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
           <td>
             <StatusBadge :status="d.status" />
-            <!-- posisi dokumen: siapa yang sedang ditunggu -->
-            <p v-if="d.waiting?.length" class="mt-1.5 flex max-w-[10rem] items-center gap-1 text-xs text-mute" :title="d.waiting.join(', ')">
-              <User class="h-3 w-3 shrink-0" /><span class="truncate">{{ d.waiting.join(', ') }}</span>
-            </p>
+          </td>
+          <!-- posisi dokumen: siapa yang sedang ditunggu; satu orang satu baris, diawali "- " kalau lebih dari satu -->
+          <td>
+            <span v-for="n in d.waiting" :key="n" class="block whitespace-nowrap">{{ d.waiting.length > 1 ? '- ' : '' }}{{ n }}</span>
+            <span v-if="!d.waiting?.length" class="text-mute">-</span>
           </td>
           <td class="hidden whitespace-nowrap text-mute xl:table-cell">{{ date(d.created_at) }}</td>
           <td class="text-right"><DocActions :doc="d" /></td>
         </tr>
-        <tr v-if="!docs.data.length"><td colspan="6" class="px-4 py-10 text-center text-mute">Tidak ada dokumen yang cocok.<template v-if="isBr"> Klik Buat IRR untuk memulai.</template></td></tr>
+        <tr v-if="!docs.data.length"><td colspan="7" class="px-4 py-10 text-center text-mute">Tidak ada dokumen yang cocok.<template v-if="isBr"> Klik Buat IRR untuk memulai.</template></td></tr>
       </tbody>
     </table>
   </div>

@@ -46,7 +46,8 @@ const open = (d) => router.visit(`/documents/${d.id}`);
             <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
             <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site_name }}</p>
           </td>
-          <td class="hidden md:table-cell">{{ d.permit_desc || '-' }}</td>
+          <!-- produk cukup kodenya; nama lengkap muncul saat disorot -->
+          <td class="hidden md:table-cell" :title="d.permit_desc">{{ d.permit_id || '-' }}</td>
           <td class="hidden md:table-cell">{{ d.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</td>
           <td><StatusBadge :status="d.status" /></td>
           <td class="hidden whitespace-nowrap text-mute xl:table-cell">{{ date(d.updated_at) }}</td>

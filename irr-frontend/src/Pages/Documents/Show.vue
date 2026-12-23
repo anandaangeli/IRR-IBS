@@ -464,7 +464,8 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
               <Check v-if="i < current" class="h-3 w-3" /><span v-else-if="i === current" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
             </span>
             <div class="mt-1 text-[10px] leading-tight sm:text-xs" :class="i === current ? 'font-semibold' : i < current ? '' : 'text-mute'">{{ i < current && s.done ? s.done : s.label }}</div>
-            <div v-if="i === nameAt && waiting.length" class="text-[10px] leading-tight text-mute sm:text-xs">{{ waiting.join(' - ') }}</div>
+            <!-- satu orang satu kotak; diawali "- " kalau lebih dari satu -->
+            <template v-if="i === nameAt"><div v-for="n in waiting" :key="n" class="mt-1 w-fit rounded border border-line bg-white px-1.5 py-0.5 text-[10px] leading-tight text-mute sm:text-xs">{{ waiting.length > 1 ? '- ' : '' }}{{ n }}</div></template>
             <div v-if="i < current && i !== nameAt && s.at" class="text-[10px] leading-tight text-mute sm:text-xs">{{ s.at }}</div>
           </li>
         </ol>
