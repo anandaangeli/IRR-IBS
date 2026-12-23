@@ -7,6 +7,7 @@ use App\Models\IrrDocument;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 // Mengirim email notifikasi alur dokumen lewat API Email
 class NotificationService
@@ -35,7 +36,7 @@ class NotificationService
         $ok = false;
 
         foreach ($to as $email) {
-            $html = $this->body($doc, $what, User::where('email', $email)->first()); // sapaan dan tautan khusus penerima
+            $html = $this->body($doc, Str::after($subject, '- '), $what, User::where('email', $email)->first()); // sapaan dan tautan khusus penerima
             if ($this->post($email, $subject, $html)) {
                 $ok = true;
                 AuditLogService::record(
@@ -52,11 +53,12 @@ class NotificationService
     }
 
     // Render isi email dari template Blade
-    private function body(IrrDocument $doc, string $what, ?User $to = null): string
+    private function body(IrrDocument $doc, string $title, string $what, ?User $to = null): string
     {
         return view('emails.notification', [
             'doc' => $doc,
             'what' => $what,
+            'title' => $title, // judul di badan email, sama dengan jenis di subjek
             'site' => $doc->siteData()['site_name'] ?? $doc->site_id,
             'by' => request()->user()?->polite_name ?? 'Sistem',
             'greeting' => $to?->polite_name ?? 'Bapak/Ibu',

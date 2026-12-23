@@ -162,18 +162,18 @@ class WorkflowEngine
                     $d->update(['document_no' => $no, 'sequence_no' => $seq, 'month' => now()->month, 'year' => now()->year]);
                 }
                 $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', $note, ['rejected_from_stage' => null]);
-                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Verifikasi 1');            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
                 $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2', $note);
-                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');
             } elseif ($resub && $from === 'VERIF_2') { // Checker 1 selesai merevisi; paraf lama tidak berlaku lagi
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
                 $this->move($d, $user, 'VERIF_2', $action, 'VERIF_2', $note, ['rejected_from_stage' => null, 'initialed_document_path' => null]);
-                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Verifikasi 2');
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');
             } elseif ($from === 'PRE_APPROVED_PARAF') { // Checker 2 -> Approval 1
                 $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
                 $this->move($d, $user, 'VERIF_2', $action, 'IN_APPROVAL', null, ['current_approval_level' => 1]);
-                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', 1), 'Approval Level 1');
+                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', 1), 'Approval Request', 'Ada dokumen IRR yang menunggu persetujuan Anda.');
             } elseif ($resub && str_starts_with((string) $from, 'APPROVAL_LVL_')) { // Checker 2 setelah reject approver
                 $this->requireConfig($user, $d, 'CHECKER2', 'CHECKER2');
                 $this->resubmitToApproval($d, $user, (int) substr($from, 13), $note);
@@ -211,9 +211,9 @@ class WorkflowEngine
             $last = $lvl >= $max;
             $this->move($d, $user, "APPROVAL_LVL_{$lvl}", 'APPROVE', $last ? 'APPROVED' : 'IN_APPROVAL', $note, ['current_approval_level' => $last ? $lvl : $lvl + 1]);
             if ($last) {
-                $this->notifyNext($d, [$d->creator->email], 'Disetujui penuh');
+                $this->notifyNext($d, [$d->creator->email], 'Approval Update', 'Dokumen IRR sudah disetujui.');
             } else {
-                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl + 1), 'Approval Level '.($lvl + 1));
+                $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl + 1), 'Approval Request', 'Ada dokumen IRR yang menunggu persetujuan Anda.');
             }
         });
     }
@@ -245,12 +245,16 @@ class WorkflowEngine
             } elseif ($d->status === 'IN_APPROVAL') {
                 $lvl = $this->requireApprover($d, $user);
                 $stage = "APPROVAL_LVL_{$lvl}";
-                $to = array_merge($this->mail->emails($d, 'CHECKER2'), $this->mail->emails($d, 'APPROVAL', null, $lvl));
+                // Tipe 1 (lanjut): cukup Budget. Tipe 2 (ulang): approver level bawah ikut dikabari karena akan menyetujui lagi.
+                $to = $this->mail->emails($d, 'CHECKER2');
+                if (\App\Models\Setting::workflowType() === 2) {
+                    $to = array_merge($to, $this->mail->emails($d, 'APPROVAL', null, $lvl));
+                }
             } else {
                 throw new DomainException("Dokumen berstatus {$d->status} tidak bisa ditolak.");
             }
             $this->move($d, $user, $stage, 'REJECT', 'REVISION_REQUIRED', $reason, ['rejected_from_stage' => $stage]);
-            $this->notifyNext($d, $to, "Ditolak di {$stage}: {$reason}");
+            $this->notifyNext($d, $to, 'Request Rejected', "Dokumen IRR ditolak.\nAlasan: {$reason}");
         });
     }
 
@@ -260,10 +264,7 @@ class WorkflowEngine
         $type2 = \App\Models\Setting::workflowType() === 2; // pengaturan global
         $lvl = $type2 ? 1 : $rejectedLvl; // Tipe 2: ulang dari level 1; Tipe 1: lanjut di level penolak
         $this->move($d, $user, 'VERIF_2', 'RESUBMIT', 'IN_APPROVAL', $note, ['current_approval_level' => $lvl, 'rejected_from_stage' => null]);
-        if (! $type2 && $rejectedLvl > 1) { // info saja ke level sebelumnya
-            $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', null, $rejectedLvl), 'Dokumen diperbarui (info)');
-        }
-        $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl), "Approval Level {$lvl}");
+        $this->notifyNext($d, $this->mail->emails($d, 'APPROVAL', $lvl), 'Approval Request', 'Ada dokumen IRR yang menunggu persetujuan Anda.');
     }
 
     // Pindahkan status dokumen, lalu catat ke riwayat approval dan audit log
@@ -276,11 +277,11 @@ class WorkflowEngine
         AuditLogService::record($event, "{$action} {$stage} -> {$to}".($reason ? ": {$reason}" : ''), $d, $old, $d->only(['status', 'current_approval_level', 'rejected_from_stage']));
     }
 
-    // Kirim email pemberitahuan hanya ke pihak berikutnya (pelaku langkah ini tidak diemail)
-    private function notifyNext(IrrDocument $d, array $to, string $what): void
+    // Kirim email hanya ke pihak berikutnya; subjek singkat seperti aplikasi lain: "[IRR] - Approval Update"
+    private function notifyNext(IrrDocument $d, array $to, string $jenis, string $pesan): void
     {
         // Setelah commit: API email yang lambat tidak boleh menahan kunci baris dan menunda status baru.
-        $send = fn () => $this->mail->send($d, $to, "[IRR] {$d->document_no} - {$what}", "Dokumen {$d->document_no} membutuhkan perhatian Anda: {$what}.");
+        $send = fn () => $this->mail->send($d, $to, "[IRR] - {$jenis}", $pesan);
         // Dikirim setelah halaman selesai dimuat, jadi pengguna tidak menunggu email
         DB::afterCommit(fn () => app()->runningInConsole() ? $send() : dispatch($send)->afterResponse());
     }

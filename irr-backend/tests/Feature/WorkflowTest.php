@@ -92,6 +92,34 @@ class WorkflowTest extends TestCase
         }
     }
 
+    // Penerima email saat ditolak dan dikirim ulang: tipe 1 tidak boleh mengenai approver level di bawah penolak
+    public function test_reject_and_resubmit_email_recipients(): void
+    {
+        config(['services.email_api.endpoint' => 'http://email.test', 'services.email_api.redirect_to' => null]);
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['status' => true])]);
+        $mail = fn (string $nik) => \App\Models\ApprovalConfig::where(['permit_id' => 'IBC', 'nik' => $nik])->value('email_approval');
+        // Alamat yang dikirimi sejak pemanggilan terakhir
+        $seen = 0;
+        $sent = function () use (&$seen) {
+            $all = \Illuminate\Support\Facades\Http::recorded()->map(fn ($p) => $p[0]['email_to'][0]);
+            $new = $all->slice($seen)->values()->all();
+            $seen = $all->count();
+
+            return $new;
+        };
+
+        foreach ([1 => [['111003'], ['111005']], 2 => [['111003', '111004'], ['111004']]] as $mode => [$onReject, $onResubmit]) {
+            \App\Models\Setting::updateOrCreate(['key' => 'workflow_type'], ['value' => $mode]);
+            $d = $this->toApproval('IBC');
+            $this->wf->approve($d, $this->u('111004'));
+            $sent();
+            $d = $this->wf->reject($d, $this->u('111005'), 'revisi berkas');
+            $this->assertSame(array_map($mail, $onReject), $sent(), "tolak tipe $mode");
+            $this->wf->submit($d, $this->u('111003'), 'sudah diperbaiki');
+            $this->assertSame(array_map($mail, $onResubmit), $sent(), "kirim ulang tipe $mode");
+        }
+    }
+
     public function test_guards(): void
     {
         $d = $this->wf->create($this->u('111001'), 'IBC', 'JKT001', 7, 2026);

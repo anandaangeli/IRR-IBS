@@ -30,7 +30,7 @@
                 <tr>
                     <td style="padding:18px 24px;border-bottom:3px solid #ED1C24;">
                         <div style="font-size:12px;letter-spacing:1px;color:#6b7280;">IRR &middot; INTEGRATED READINESS REVIEW</div>
-                        <div style="margin-top:4px;font-size:18px;font-weight:bold;color:#111827;">Notifikasi dokumen IRR</div>
+                        <div style="margin-top:4px;font-size:18px;font-weight:bold;color:#111827;">{{ $title }}</div>
                     </td>
                 </tr>
 

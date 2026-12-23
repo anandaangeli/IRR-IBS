@@ -8,7 +8,7 @@ const form = useForm({ workflow_type: String(props.workflowType) });
 
 // Pilihan alur setelah approver menolak: [nilai, judul, penjelasan, contoh alur]
 const options = [
-  ['1', 'Tipe 1: lanjut', 'Setelah revisi, dokumen langsung ke approver yang menolak. Approver sebelumnya tidak perlu approve ulang dan hanya menerima email info.', ['Level 1 ✓', 'Level 2 ✕', 'Revisi', 'Level 2']],
+  ['1', 'Tipe 1: lanjut', 'Setelah revisi, dokumen langsung ke approver yang menolak. Approver sebelumnya tidak perlu approve ulang dan tidak diemail lagi.', ['Level 1 ✓', 'Level 2 ✕', 'Revisi', 'Level 2']],
   ['2', 'Tipe 2: ulang dari awal', 'Setelah revisi, dokumen kembali ke approver level 1 dan semua approver menyetujui ulang secara berurutan.', ['Level 1 ✓', 'Level 2 ✕', 'Revisi', 'Level 1', 'Level 2']],
 ];
 // Warna kotak contoh alur
@@ -25,7 +25,7 @@ const chip = (s) => (s.includes('✕') ? 'bg-brand-soft text-brand-dark' : s ===
   <form class="max-w-3xl space-y-4 rounded-md border border-line bg-white p-6" @submit.prevent="form.put('/admin/settings', { preserveScroll: true })">
     <div>
       <h2 class="font-semibold">Alur setelah approver menolak</h2>
-      <p class="text-sm text-mute">Berlaku untuk semua dokumen yang sedang berjalan maupun yang baru.</p>
+      <p class="text-sm text-mute">Dipakai saat penolakan dan kirim ulang berikutnya. Dokumen yang sudah dikirim ulang tetap di level yang sekarang.</p>
     </div>
 
     <label v-for="[v, title, desc, flow] in options" :key="v" class="flex cursor-pointer gap-3.5 rounded-md border p-4"
