@@ -13,7 +13,7 @@ import StatusBadge from '../../Components/StatusBadge.vue';
 
 defineOptions({ layout: AppLayout });
 // Halaman detail dokumen; tombol yang tampil mengikuti daftar "actions" dari server
-const props = defineProps({ technicalView: String, doc: Object, siteData: Object, waiting: Array, levels: Number, actions: Array, required: Object, missing: Array, rejection: Object });
+const props = defineProps({ technicalView: String, doc: Object, siteData: Object, waiting: Array, levels: Number, actions: Array, required: Object, missing: Array, rejection: Object, printPre: Boolean });
 
 const errors = computed(() => usePage().props.errors); // reaktif: error muncul setelah permintaan ditolak server
 // Apakah user boleh melakukan aksi tertentu pada dokumen ini
@@ -31,6 +31,7 @@ const reason = ref('');
 const fmt = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const kb = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 const stage = (s) => ({ DRAFT: 'Building Relation', VERIF_1: 'Verifikasi 1', VERIF_2: 'Verifikasi 2' }[s] || (s || '').replace('APPROVAL_LVL_', 'Approval '));
+const polite = (u) => (u ? `${u.salutation || 'Bapak/Ibu'} ${u.name}` : ''); // nama dengan sapaan
 const show = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const rp = (v) => (v === null || v === undefined ? '-' : Number(v).toLocaleString('id-ID'));
 
@@ -156,8 +157,22 @@ const ownerOf = (a) => (a.file_type === 'INITIALED_PARAF' ? 'budget' : { CHECKER
 const boxes = computed(() => [['br', 'Building Relation'], ['cf', 'Corporate Finance'], ['budget', 'Budget']]
   .map(([k, role]) => ({ k, role, files: currentFiles.value.filter((a) => ownerOf(a) === k) }))
   .filter((b) => b.files.length));
-const fileGroups = computed(() => (gated.value ? [] : isApprover ? boxes.value.map((b) => ({ key: b.k, title: `Berkas ${b.role}`, files: b.files }))
-  : [{ key: 'all', title: 'Berkas pendukung', files: currentFiles.value.filter((a) => !(has('paraf') && a.file_type === 'INITIALED_PARAF')) }])); // Budget: Summary Review sudah tampil di bagiannya sendiri
+// Boleh menambah berkas tambahan (tidak berlaku untuk Renewal)
+const canAddExtra = (has('upload') || has('edit')) && props.doc.irr_type !== 'RENEWAL';
+// Berkas wajib dan berkas tambahan ditampilkan di kotak terpisah; kotak tambahan hanya muncul kalau ada isinya atau bisa diisi
+const fileGroups = computed(() => {
+  if (gated.value) return [];
+  const base = isApprover ? boxes.value
+    : [{ k: 'all', files: currentFiles.value.filter((a) => !(has('paraf') && a.file_type === 'INITIALED_PARAF')) }]; // Budget: Summary Review sudah tampil di bagiannya sendiri
+  return base.flatMap(({ k, role, files }) => {
+    const wajib = files.filter((a) => a.file_type !== 'OTHER');
+    const tambahan = files.filter((a) => a.file_type === 'OTHER');
+    return [
+      (!isApprover || wajib.length) && { key: k, extra: false, title: isApprover ? `Berkas ${role}` : 'Berkas pendukung wajib', files: wajib },
+      (tambahan.length || (!isApprover && canAddExtra)) && { key: `${k}-tambahan`, extra: true, title: isApprover ? `Berkas tambahan ${role}` : 'Berkas tambahan', files: tambahan },
+    ].filter(Boolean);
+  });
+});
 // Berkas tambahan: telusuri rantai penggantinya; jenis lain: semua versi lama berjenis sama
 const older = (a) => {
   if (a.file_type !== 'OTHER') return props.doc.attachments.filter((o) => !o.is_current && o.file_type === a.file_type);
@@ -181,6 +196,10 @@ const can = (p) => usePage().props.auth.user.can.includes(p); // ceklis hak akse
 const myTurn = has('edit') || has('paraf') || has('approve');
 // Peran yang dicentang boleh mengganti semua berkas pendukung; selain itu hanya berkas tambahan perannya
 const canReplace = (a) => a.file_type !== 'INITIALED_PARAF' && ((can('replace_files') && myTurn) || (a.file_type === 'OTHER' && (has('upload') || has('edit')) && a.uploader?.role === myRole));
+// Budget: berkas tambahan tidak bisa diganti (nama harus diisi ulang), cukup dihapus (milik peran mana pun)
+const isBudgetExtra = (a) => has('paraf') && a.file_type === 'OTHER';
+const removing = ref(null); // berkas tambahan yang menunggu konfirmasi hapus
+const removeFile = () => router.delete(`/attachments/${removing.value.id}`, { preserveScroll: true, onStart: () => (busy.value = true), onFinish: () => { busy.value = false; removing.value = null; } });
 // Ganti isi berkas dengan versi baru
 const replaceFile = (a, e) => { const file = e.target.files[0]; if (file) router.post(`/attachments/${a.id}/replace`, { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
 // Urutan dan format tampilan baca mengikuti lembar P&L cetak.
@@ -188,7 +207,7 @@ const val = (v, kind) => (v === null || v === undefined || v === '' || Number(v)
 const siteRows = computed(() => [['Nama site', props.siteData.site_name, true], ['Alamat', props.siteData.address, true], ['Area', props.siteData.region], ['Tipe gedung', props.siteData.building_type],
   ['Status', props.doc.irr_type === 'RENEWAL' ? 'Renewal Site' : 'New Site'], ['Total lantai', props.siteData.total_floor], ['Jumlah tower', props.siteData.building_tower_count]].map(([l, v, w]) => [l, show(v), w]));
 // Nama kejadian audit log yang ramah dibaca
-const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', UPLOAD_PARAF: 'Summary Review diunggah', DELETE_DOC: 'Draft dihapus', RESTORE_DOC: 'Dokumen dikembalikan', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
+const LOG_LABELS = { CREATE_DOC: 'Dokumen dibuat', UPDATE_DATA: 'Data P&L diubah', UPLOAD_FILE: 'Berkas diunggah', DELETE_FILE: 'Berkas dihapus', UPLOAD_PARAF: 'Summary Review diunggah', DELETE_DOC: 'Draft dihapus', RESTORE_DOC: 'Dokumen dikembalikan', DOWNLOAD_FILE: 'Berkas dilihat/diunduh', EMAIL_NOTIFICATION: 'Email terkirim', PRINT_PRE_IRR: 'Pre-IRR dicetak', PRINT_FINAL_IRR: 'Versi final dicetak', APPROVE: 'Disetujui', REJECT: 'Ditolak', RESUBMIT: 'Dikirim ulang' };
 const logLabel = (e) => LOG_LABELS[e] || (e?.startsWith('SUBMIT_') ? 'Dikirim' : e);
 // Keterangan log hanya untuk kejadian yang labelnya belum cukup jelas
 const logDetail = (l) => (['APPROVE', 'REJECT', 'RESUBMIT', 'CREATE_DOC', 'UPDATE_DATA', 'PRINT_PRE_IRR', 'PRINT_FINAL_IRR'].includes(l.event_type) || l.event_type?.startsWith('SUBMIT_') ? '' : l.description);
@@ -239,12 +258,12 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
 
   <div v-if="errors.action" role="alert" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">{{ errors.action }}</div>
   <div v-if="rejection" class="mb-4 rounded-md border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
-    <div class="font-medium text-brand-dark">Ditolak di {{ stage(rejection.stage) }} oleh {{ rejection.user?.name }}</div>
+    <div class="font-medium text-brand-dark">Ditolak di {{ stage(rejection.stage) }} oleh {{ polite(rejection.user) }}</div>
     <div class="mt-0.5">{{ rejection.reason }}</div>
   </div>
 
   <div v-if="revisionNote" class="mb-4 rounded-md border border-line bg-paper px-4 py-3 text-sm">
-    <div class="font-medium">Catatan revisi dari {{ revisionNote.user?.name }} <span class="font-normal text-mute">{{ fmt(revisionNote.acted_at) }}</span></div>
+    <div class="font-medium">Catatan revisi dari {{ polite(revisionNote.user) }} <span class="font-normal text-mute">{{ fmt(revisionNote.acted_at) }}</span></div>
     <div class="mt-0.5 whitespace-pre-line break-words">{{ revisionNote.reason }}</div>
   </div>
 
@@ -289,12 +308,12 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-semibold">Lembar P&amp;L <span class="text-sm font-normal text-mute">Tanggal {{ pnlDate }}</span></h2>
           <a v-if="doc.status === 'APPROVED'" :href="`/documents/${doc.id}/pre-irr?final=1`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak versi final (berbarcode)</a>
-          <!-- peran selain Budget yang diberi hak cetak -->
-          <a v-else-if="can('print_pre') && myTurn && !has('paraf')" :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a>
+          <!-- di luar tahap isian Budget; haknya ditentukan server -->
+          <a v-else-if="printPre && !has('paraf')" :href="`/documents/${doc.id}/pre-irr`" target="_blank" class="btn-ghost rounded-lg"><Printer class="h-4 w-4" />Cetak Pre-IRR</a>
         </div>
 
         <form v-if="has('edit')" id="ubah" class="scroll-mt-4 space-y-5" @submit.prevent="saveData">
-          <div class="flex items-center gap-2 rounded-md bg-brand-soft px-4 py-2.5 text-sm text-brand-dark"><Pencil class="h-4 w-4 shrink-0" />Kamu sedang mengubah data. Kolom bertanda <span class="font-bold">*</span> wajib diisi.</div>
+          <div class="flex items-center gap-2 rounded-md bg-brand-soft px-4 py-2.5 text-sm text-brand-dark"><Pencil class="h-4 w-4 shrink-0" />Anda sedang mengubah data. Kolom bertanda <span class="font-bold">*</span> wajib diisi.</div>
           <div class="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
             <div class="space-y-3">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-blue-800">Technical Information</h3>
@@ -318,7 +337,7 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
           <p v-if="Object.keys(dataForm.errors).length" role="alert" class="rounded-md border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand-dark">Data belum bisa disimpan. Periksa kolom yang diberi pesan merah di atas.</p>
           <p v-for="(m, k) in dataForm.errors" v-show="!String(k).startsWith('financial.') || String(k).startsWith('financial.extra')" :key="k" class="text-sm text-brand-dark">{{ m }}</p>
           <!-- tanpa tombol simpan: draft otomatis; Budget menyimpan lewat tombol di dekat Cetak Pre-IRR -->
-          <p class="border-t border-line pt-4 text-xs text-mute">Isian tersimpan otomatis saat kamu pindah halaman, menutup tab, atau menekan Kirim.</p>
+          <p class="border-t border-line pt-4 text-xs text-mute">Isian tersimpan otomatis saat Anda pindah halaman, menutup tab, atau menekan Kirim.</p>
         </form>
 
         <!-- Tampilan baca: meniru lembar P&L cetak -->
@@ -388,7 +407,8 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
                 <a v-if="viewable(a)" :href="`/attachments/${a.id}/view`" target="_blank" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Lihat" :aria-label="`Lihat ${a.original_name}`"><Eye class="h-4 w-4" /></a>
                 <a v-if="can('download')" :href="`/attachments/${a.id}/download`" class="icon-btn hover:border-blue-600 hover:text-blue-600" title="Unduh" :aria-label="`Unduh ${a.original_name}`"><Download class="h-4 w-4" /></a>
                 <!-- ganti berkas: BR untuk berkas wajib, pemeriksa sesuai canReplace -->
-                <label v-if="(has('upload') && required[a.file_type]) || canReplace(a)" class="icon-btn cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 hover:border-blue-600 hover:text-blue-600" title="Ganti berkas"><RefreshCw class="h-4 w-4" /><input type="file" class="sr-only" :aria-label="`Ganti ${a.original_name}`" @change="has('upload') && required[a.file_type] ? upload(a.file_type, $event) : replaceFile(a, $event)" /></label>
+                <label v-if="(has('upload') && required[a.file_type]) || (canReplace(a) && !isBudgetExtra(a))" class="icon-btn cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 hover:border-blue-600 hover:text-blue-600" title="Ganti berkas"><RefreshCw class="h-4 w-4" /><input type="file" class="sr-only" :aria-label="`Ganti ${a.original_name}`" @change="has('upload') && required[a.file_type] ? upload(a.file_type, $event) : replaceFile(a, $event)" /></label>
+                <button v-if="isBudgetExtra(a)" type="button" class="icon-btn cursor-pointer hover:border-brand hover:text-brand" title="Hapus berkas" :aria-label="`Hapus ${a.original_name}`" @click="removing = a"><Trash2 class="h-4 w-4" /></button>
               </span>
             </div>
             <details v-if="older(a).length" class="mt-1 text-xs text-mute">
@@ -407,9 +427,9 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
           </li>
           <li v-if="!g.files.length" class="py-2 text-mute">Belum ada berkas.</li>
         </ul>
-        <p v-if="!isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
+        <p v-if="!g.extra && !isApprover && missing.length" class="mt-3 text-sm text-brand-dark">Belum diunggah: {{ missing.map((t) => required[t]).join(', ') }}.</p>
         <!-- unggah berkas wajib yang belum ada; yang sudah ada diganti lewat tombol di barisnya -->
-        <div v-if="!isApprover && has('upload') && emptyTypes.length" data-wajib class="mt-4 rounded-md border-t border-[#B4BAC4] pt-4 text-sm">
+        <div v-if="!g.extra && !isApprover && has('upload') && emptyTypes.length" data-wajib class="mt-4 rounded-md border-t border-[#B4BAC4] pt-4 text-sm">
           <div class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
             <label v-for="type in emptyTypes" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed border-[#9AA1AD] px-3 py-2.5 hover:border-ink focus-within:ring-2 focus-within:ring-blue-600">
               <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-paper text-mute"><Upload class="h-4 w-4" /></span>
@@ -418,7 +438,7 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
             </label>
           </div>
         </div>
-        <div v-if="(has('upload') || has('edit')) && doc.irr_type !== 'RENEWAL'" class="mt-4 border-t border-[#B4BAC4] pt-4 text-sm">
+        <div v-if="g.extra && !isApprover && canAddExtra" class="mt-4 border-t border-[#B4BAC4] pt-4 text-sm">
           <span class="label">Tambah berkas pendukung <span class="font-normal text-mute">(opsional)</span></span>
           <p class="mb-2 text-xs text-mute">Berkas ini boleh tidak ada. Kalau ditambahkan, nama berkasnya wajib diisi supaya jelas isinya.</p>
           <div class="flex flex-wrap items-end gap-2">
@@ -515,5 +535,6 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
       </form>
     </div>
   </Transition>
-  <ConfirmDelete v-if="confirmSite" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Save" :name="siteData.site_name || doc.document_no" note="akan memakai data yang kamu ubah." @yes="saveSite" @no="confirmSite = false" />
+  <ConfirmDelete v-if="removing" :name="removing.original_name" :busy="busy" @yes="removeFile" @no="removing = null" />
+  <ConfirmDelete v-if="confirmSite" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Save" :name="siteData.site_name || doc.document_no" note="akan memakai data yang Anda ubah." @yes="saveSite" @no="confirmSite = false" />
 </template>

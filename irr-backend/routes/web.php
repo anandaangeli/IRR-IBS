@@ -39,6 +39,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/documents/{document}/reject', [Doc::class, 'reject']);
     Route::get('/inbox', InboxController::class);
     Route::post('/attachments/{attachment}/replace', [Doc::class, 'replace']);
+    Route::delete('/attachments/{attachment}', [Doc::class, 'removeExtra']);
     Route::get('/attachments/{attachment}/view', [Doc::class, 'view']);
     Route::get('/attachments/{attachment}/download', [Doc::class, 'download']);
     Route::redirect('/reports', '/reports/timeline');

@@ -16,7 +16,7 @@ const greet = (h = new Date().getHours()) => (h < 11 ? 'Selamat pagi' : h < 15 ?
 
 // Kartu ringkasan: [kunci kpi, label, keterangan, ikon, warna kotak ikon]
 const stats = [
-  ['mine', 'Menunggu tindakan saya', 'Perlu kamu proses sekarang', 'menunggu', 'bg-brand'],
+  ['mine', 'Menunggu tindakan saya', 'Perlu Anda proses sekarang', 'menunggu', 'bg-brand'],
   ['progress', 'Diproses pihak lain', 'Di verifikator atau approver', 'diproses', 'bg-blue-600'],
   ['approved', 'Disetujui', 'Sudah selesai approval', 'disetujui', 'bg-emerald-500'],
 ];
@@ -28,8 +28,8 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
   <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
     <div>
       <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">{{ greet() }}</p>
-      <h1 class="mt-0.5 text-2xl font-bold">{{ user.name.split(' ')[0] }}, ini ringkasan IRR kamu</h1>
-      <p class="text-sm text-mute">Dokumen yang perlu kamu tindak lanjuti hari ini.</p>
+      <h1 class="mt-0.5 text-2xl font-bold">{{ user.salutation || 'Bapak/Ibu' }} {{ user.name.split(' ')[0] }}, berikut ringkasan IRR Anda</h1>
+      <p class="text-sm text-mute">Dokumen yang perlu Anda tindak lanjuti hari ini.</p>
     </div>
     <Link v-if="isBr && user.can.includes('create')" href="/documents/create" class="btn-brand rounded-lg"><Plus class="h-4 w-4" />Buat IRR</Link>
   </div>
@@ -47,7 +47,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
 
   <section class="overflow-hidden rounded-md border border-line bg-white">
     <div class="flex items-center justify-between px-4 py-3">
-      <div><h2 class="font-semibold">Menunggu tindakan kamu</h2><p class="text-xs text-mute">{{ kpi.mine }} dokumen</p></div>
+      <div><h2 class="font-semibold">Menunggu tindakan Anda</h2><p class="text-xs text-mute">{{ kpi.mine }} dokumen</p></div>
       <Link href="/inbox" class="flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">Lihat semua<ChevronRight class="h-3.5 w-3.5" /></Link>
     </div>
 
@@ -74,7 +74,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
     <!-- antrean kosong -->
     <div v-else class="border-t border-line px-4 py-10 text-center">
       <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-paper text-mute"><NavIcon name="disetujui" class="h-6 w-6" /></span>
-      <p class="mt-3 font-semibold">Tidak ada dokumen yang menunggu kamu</p>
+      <p class="mt-3 font-semibold">Tidak ada dokumen yang menunggu Anda</p>
       <p class="text-sm text-mute">Dokumen baru atau yang perlu direvisi akan muncul di sini.</p>
     </div>
   </section>

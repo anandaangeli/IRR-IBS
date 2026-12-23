@@ -32,7 +32,7 @@ const field = (err) => ['w-full rounded-lg border bg-white px-4 py-3 text-base f
     <form class="relative w-full max-w-[500px] rounded-[20px] border border-line bg-white px-6 py-8 shadow-xl shadow-ink/5 sm:px-11" novalidate @submit.prevent="submit">
       <img src="/ibs-logo.png" alt="IBS" class="mx-auto h-14 w-14" />
       <h1 class="mt-3 text-center text-[32px] font-bold">Selamat datang!</h1>
-      <p class="mx-auto mt-1 text-center text-base text-mute">Masuk dengan akun kantor kamu.</p>
+      <p class="mx-auto mt-1 text-center text-base text-mute">Masuk dengan akun kantor Anda.</p>
 
       <div v-if="wrong" class="mt-4 flex gap-2.5 rounded-lg border border-brand bg-brand-soft p-3 text-brand-dark">
         <AlertCircle class="h-[18px] w-[18px] shrink-0" />

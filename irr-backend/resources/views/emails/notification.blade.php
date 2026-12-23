@@ -36,7 +36,7 @@
 
                 <tr>
                     <td style="padding:24px;font-size:14px;line-height:1.6;">
-                        <p style="margin:0 0 12px;">Yth. Bapak/Ibu,</p>
+                        <p style="margin:0 0 12px;">Yth. {{ $greeting }},</p>
                         <p style="margin:0 0 20px;">{!! nl2br(e($what)) !!}</p>
 
                         <!-- Tombol: versi VML untuk Outlook (sudut membulat, seluruh area bisa diklik), versi biasa untuk email lain -->

@@ -27,7 +27,7 @@ const open = (d) => router.visit(`/documents/${d.id}`);
   <div class="mb-5">
     <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Utama</p>
     <h1 class="mt-0.5 text-2xl font-bold">Antrean saya</h1>
-    <p class="text-sm text-mute">Dokumen yang menunggu tindakan kamu.</p>
+    <p class="text-sm text-mute">Dokumen yang menunggu tindakan Anda.</p>
   </div>
 
   <div class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-paper p-3">
@@ -57,7 +57,7 @@ const open = (d) => router.visit(`/documents/${d.id}`);
     <!-- kosong -->
     <div v-else class="px-4 py-10 text-center">
       <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-paper text-mute"><NavIcon name="disetujui" class="h-6 w-6" /></span>
-      <p class="mt-3 font-semibold">{{ docs.length ? 'Tidak ada dokumen yang cocok dengan filter' : 'Tidak ada dokumen yang menunggu kamu' }}</p>
+      <p class="mt-3 font-semibold">{{ docs.length ? 'Tidak ada dokumen yang cocok dengan filter' : 'Tidak ada dokumen yang menunggu Anda' }}</p>
       <p class="mt-1 text-sm text-mute">{{ docs.length ? 'Coba ubah atau kosongkan filternya.' : 'Dokumen baru atau yang perlu direvisi akan muncul di sini.' }}</p>
     </div>
   </div>

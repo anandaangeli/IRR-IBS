@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\IrrAttachment;
+use App\Models\User;
 use App\Models\IrrDocument;
 use App\Models\MasterPermit;
 use App\Models\MasterSite;
@@ -304,7 +305,7 @@ class IrrDocumentController extends Controller
         if ($document->status === 'DRAFT' && (! $document->permit_id || ! $document->site_id) && $document->created_by === request()->user()->id) {
             return redirect("/documents/create?draft={$document->id}");
         }
-        $document->load('permit', 'site', 'creator:id,name', 'attachments.uploader:id,name,role', 'histories.user:id,name,role');
+        $document->load('permit', 'site', 'creator:id,name', 'attachments.uploader:id,name,role', 'histories.user:id,name,salutation,role');
         if (request()->user()->role === 'ADMIN') {
             $document->load('logs'); // jejak aktivitas hanya untuk tim internal (Admin)
         }
@@ -324,6 +325,7 @@ class IrrDocumentController extends Controller
             'actions' => $actions,
             'required' => $this->requiredFor($document->irr_type),
             'missing' => collect($this->requiredFor($document->irr_type))->except($have->all())->keys()->values(),
+            'printPre' => $this->canPrintPre($document, request()->user()),
             'rejection' => $document->status === 'REVISION_REQUIRED' ? $document->histories->where('action', 'REJECT')->last() : null,
         ]);
     }
@@ -358,6 +360,25 @@ class IrrDocumentController extends Controller
         }
 
         return back()->with('success', count($files).' berkas ditambahkan.');
+    }
+
+    /** Budget menghapus berkas tambahan (dari peran mana pun) saat gilirannya, beserta versi-versi lamanya. */
+    public function removeExtra(Request $r, IrrAttachment $attachment)
+    {
+        $document = $attachment->document;
+        // 'paraf' hanya dimiliki Budget
+        abort_unless($document && $attachment->is_current && $attachment->file_type === 'OTHER' && in_array('paraf', $this->wf->actions($document, $r->user())), 403);
+        $chain = collect([$attachment]);
+        while ($id = $chain->last()->replaces_id) {
+            if (! $old = $document->attachments()->find($id)) {
+                break;
+            }
+            $chain->push($old);
+        }
+        $document->attachments()->whereKey($chain->pluck('id'))->delete();
+        AuditLogService::record('DELETE_FILE', "Hapus {$attachment->original_name}", $document, ['file' => $attachment->original_name]);
+
+        return back()->with('success', 'Berkas dihapus.');
     }
 
     /** Ganti isi satu berkas pendukung saat gilirannya: semua berkas kalau perannya dicentang, selain itu hanya berkas tambahan perannya sendiri. */
@@ -477,7 +498,7 @@ class IrrDocumentController extends Controller
             // pihak terkait, atau pemegang hak riwayat untuk IRR terakhir site itu
             abort_unless($document->status === 'APPROVED' && ($document->isInvolving($r->user()) || $this->isReference($document, $r->user())), 403);
         } else {
-            abort_unless(Permissions::has($r->user(), 'print_pre') && array_intersect($this->wf->actions($document, $r->user()), ['edit', 'print', 'approve']), 403);
+            abort_unless($this->canPrintPre($document, $r->user()), 403);
         }
         AuditLogService::record($final ? 'PRINT_FINAL_IRR' : 'PRINT_PRE_IRR', ($final ? 'Cetak versi final ' : 'Cetak Pre-IRR ')."{$document->document_no}", $document);
 
@@ -536,6 +557,16 @@ class IrrDocumentController extends Controller
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 502);
         }
+    }
+
+    // Pre-IRR: saat giliran sendiri; Budget yang sudah mengirim tetap boleh sampai dokumen disetujui penuh
+    private function canPrintPre(IrrDocument $doc, User $user): bool
+    {
+        return Permissions::has($user, 'print_pre') && (
+            array_intersect($this->wf->actions($doc, $user), ['edit', 'print', 'approve'])
+            || ($user->role === 'CHECKER2' && $doc->status !== 'APPROVED'
+                && $doc->histories()->where('user_id', $user->id)->whereIn('action', ['SUBMIT', 'RESUBMIT'])->exists())
+        );
     }
 
     // Simpan berkas ke storage dan catat di database

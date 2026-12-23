@@ -356,6 +356,6 @@ const discard = async () => {
 
   <ConfirmDelete v-if="removing !== null" :name="form.extra[removing].name" note="akan dihapus dari daftar unggahan." @yes="form.extra.splice(removing, 1); extraLabels.splice(removing, 1); removing = null" @no="removing = null" />
   <ConfirmDelete v-if="sending" title="Simpan dan kirim?" yes="Ya, kirim" :icon="Send" name="Dokumen ini" note="akan dikirim ke Verifikasi 1 dan tidak bisa dihapus lagi." @yes="send" @no="sending = false" />
-  <ConfirmDelete v-if="confirmEdit" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Check" :name="form.site_id" note="akan memakai data yang kamu ubah." @yes="applyEdit" @no="confirmEdit = false" />
+  <ConfirmDelete v-if="confirmEdit" title="Simpan perubahan info site?" yes="Ya, simpan" :icon="Check" :name="form.site_id" note="akan memakai data yang Anda ubah." @yes="applyEdit" @no="confirmEdit = false" />
   <ConfirmDelete v-if="leaving" title="Batalkan pembuatan dokumen?" yes="Ya, batalkan" :icon="X" name="Isian form" note="akan dibuang, termasuk draft yang sudah tersimpan." @yes="discard" @no="leaving = false" />
 </template>

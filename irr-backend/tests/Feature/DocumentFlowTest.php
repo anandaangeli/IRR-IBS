@@ -205,7 +205,8 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->post("/documents/{$doc->id}/submit");
         $this->assertSame(['IN_APPROVAL', 1], [$doc->refresh()->status, $doc->current_approval_level]);
 
-        $this->as('111003')->get("/documents/{$doc->id}/pre-irr")->assertForbidden(); // sudah lewat tahap Checker 2
+        $this->as('111003')->get("/documents/{$doc->id}/pre-irr")->assertOk(); // Budget tetap bisa mencetak setelah mengirim
+        $this->as('111002')->get("/documents/{$doc->id}/pre-irr")->assertForbidden(); // peran lain hanya saat gilirannya
     }
 
     public function test_new_and_renewal_filter_and_cmp_works(): void
@@ -390,6 +391,18 @@ Semua perangkat milik BM"])->assertSessionHasNoErrors();
         $this->assertSame([2, $cfFile->id, true], [$new->version, $new->replaces_id, $new->is_current]);
         $this->assertFalse($cfFile->refresh()->is_current);
         $this->post("/attachments/{$cfFile->id}/replace", ['file' => $f('z.pdf')])->assertForbidden(); // versi lama tidak bisa diganti
+
+        // Hapus berkas tambahan: hanya Budget, milik peran mana pun, beserta versi lamanya
+        $this->delete("/attachments/{$new->id}")->assertForbidden(); // Checker 1 tidak punya tombol hapus
+        $doc->forceFill(['status' => 'VERIF_2'])->save();
+        $this->as('111003')->post("/documents/{$doc->id}/extra", ['label' => 'Budget', 'files' => [$f('bg.pdf')]])->assertSessionHasNoErrors();
+        $bg = $doc->attachments()->where('original_name', 'bg.pdf')->first();
+        $this->post("/attachments/{$bg->id}/replace", ['file' => $f('bg2.pdf')])->assertSessionHasNoErrors();
+        $bg2 = $doc->attachments()->where('original_name', 'bg2.pdf')->first();
+        $this->delete("/attachments/{$new->id}")->assertSessionHasNoErrors(); // milik Checker 1 juga bisa dihapus Budget
+        $this->assertSame(0, $doc->attachments()->whereIn('id', [$cfFile->id, $new->id])->count());
+        $this->delete("/attachments/{$bg2->id}")->assertSessionHasNoErrors();
+        $this->assertSame(0, $doc->attachments()->whereIn('id', [$bg->id, $bg2->id])->count());
     }
 
     public function test_pdf_and_images_open_inline_and_views_are_logged(): void

@@ -70,7 +70,7 @@ const bagian = {
   approvals: { nik: 'Orang yang bertugas', valid_fr: 'Masa berlaku (kosongkan kalau berlaku terus)' },
   users: { nik: 'Data diri', department: 'Akses akun' },
 }[props.resource] ?? {};
-const lebar = (f) => ['textarea', 'checkbox', 'password'].includes(f.type) || (isMatrix.value && f.name === 'nik') || (props.resource === 'users' && f.name === 'email');
+const lebar = (f) => ['textarea', 'checkbox', 'password'].includes(f.type) || (isMatrix.value && f.name === 'nik') || (props.resource === 'users' && ['name', 'email'].includes(f.name));
 // Password hanya wajib saat menambah
 const wajib = (f) => (f.type === 'password' ? editing.value === 'new' : f.required);
 // Tutup form; kalau isian sudah diubah, tanya dulu

@@ -73,7 +73,7 @@ class AdminController extends Controller
                     || DB::table('irr_attachments')->where('uploaded_by', $u->id)->exists()
                     || DB::table('irr_approval_histories')->where('user_id', $u->id)->exists()
                     || ApprovalConfig::where('nik', $u->nik)->whereNull('valid_fr')->whereNull('valid_to')->exists(),
-                'inUseMessage' => 'Pengguna ini sudah dipakai dokumen atau approval matrix (atau akunmu sendiri). Matikan saklar Aktif saja.',
+                'inUseMessage' => 'Pengguna ini sudah dipakai dokumen atau approval matrix (atau akun Anda sendiri). Matikan saklar Aktif saja.',
                 'noun' => 'Pengguna',
                 // Pesan error berbahasa Indonesia beserta cara memperbaikinya
                 'messages' => [
@@ -85,17 +85,17 @@ class AdminController extends Controller
                     'max' => ':Attribute maksimal :max karakter.',
                     'in' => 'Pilih :attribute dari daftar.',
                 ],
-                'attributes' => ['nik' => 'NIK', 'name' => 'nama', 'email' => 'email', 'department' => 'departemen', 'role' => 'peran', 'password' => 'password'],
+                'attributes' => ['nik' => 'NIK', 'name' => 'nama', 'salutation' => 'sapaan', 'email' => 'email', 'department' => 'departemen', 'role' => 'peran', 'password' => 'password'],
                 // Dropdown penyaring: [kolom, label pilihan kosong, [[nilai, teks]]]
                 'selects' => [
                     ['department', 'Semua departemen', array_map(fn ($v) => [$v, $v], self::DEPARTMENTS)],
                     ['is_active', 'Semua status', [['1', 'Aktif'], ['0', 'Nonaktif']]],
                 ],
                 'hint' => 'Pengguna yang sudah dipakai dokumen atau approval matrix tidak bisa dihapus: matikan saklar Aktif saja (resign atau cuti).',
-                'fields' => [$f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111009']), $f('name', 'Nama', 'text', ['list' => 1, 'placeholder' => 'Contoh: Ananda Angeli']), $f('email', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']),
+                'fields' => [$f('nik', 'NIK', 'text', ['list' => 1, 'placeholder' => 'Contoh: 111009']), $f('salutation', 'Sapaan', 'select', ['list' => 1, 'options' => ['Bapak', 'Ibu']]), $f('name', 'Nama', 'text', ['list' => 1, 'placeholder' => 'Contoh: Ananda Angeli']), $f('email', 'Email', 'email', ['list' => 1, 'placeholder' => 'Contoh: nama@ibsmulti.com']),
                     $f('department', 'Departemen', 'select', ['list' => 1, 'options' => self::DEPARTMENTS]), $f('role', 'Peran', 'select', ['list' => 1, 'options' => self::ROLES]),
                     $f('is_active', 'Aktif', 'checkbox', ['list' => 1]), $f('password', 'Password', 'password', ['placeholder' => 'Minimal 8 karakter'])],
-                'rules' => ['nik' => ['required', 'string', 'max:50', Rule::unique('users', 'nik')->ignore($id)], 'name' => 'required|string|max:255', 'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
+                'rules' => ['nik' => ['required', 'string', 'max:50', Rule::unique('users', 'nik')->ignore($id)], 'name' => 'required|string|max:255', 'salutation' => 'nullable|in:Bapak,Ibu', 'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
                     'department' => ['required', Rule::in(self::DEPARTMENTS)], 'role' => ['required', Rule::in(self::ROLES)], 'is_active' => 'boolean', 'password' => [$id ? 'nullable' : 'required', 'string', 'min:8']],
             ],
             default => abort(404),

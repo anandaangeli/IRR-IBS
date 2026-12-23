@@ -39,7 +39,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             // Data user login dan pesan sukses dikirim ke semua halaman Vue
-            'auth' => ['user' => fn () => ($u = $request->user()) ? $u->only('id', 'nik', 'name', 'email', 'role', 'department') + ['can' => Permissions::of($u)] : null],
+            'auth' => ['user' => fn () => ($u = $request->user()) ? $u->only('id', 'nik', 'name', 'email', 'role', 'department', 'salutation') + ['can' => Permissions::of($u)] : null],
             'flash' => fn () => ['success' => $request->session()->get('success')],
         ];
     }

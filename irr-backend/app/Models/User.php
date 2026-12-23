@@ -32,8 +32,14 @@ class User extends Authenticatable
      * @var list<string>
      */
     protected $fillable = [
-        'nik', 'name', 'email', 'password', 'company_code', 'department', 'role', 'is_active',
+        'nik', 'name', 'salutation', 'email', 'password', 'company_code', 'department', 'role', 'is_active',
     ];
+
+    // Nama dengan sapaan sopan; kalau sapaan belum diisi dipakai "Bapak/Ibu"
+    public function getPoliteNameAttribute(): string
+    {
+        return ($this->salutation ?: 'Bapak/Ibu').' '.$this->name;
+    }
 
     /**
      * Kolom yang disembunyikan saat user diubah jadi JSON (agar password tidak bocor).
