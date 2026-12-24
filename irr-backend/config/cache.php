@@ -4,32 +4,11 @@ use Illuminate\Support\Str;
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Penyimpanan Cache Bawaan
-    |--------------------------------------------------------------------------
-    |
-    | Opsi ini menentukan penyimpanan cache bawaan yang dipakai framework.
-    | Koneksi ini dipakai jika tidak ada koneksi lain yang disebutkan secara
-    | khusus saat menjalankan operasi cache di aplikasi.
-    |
-    */
+    // Store cache bawaan
 
     'default' => env('CACHE_STORE', 'database'),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Daftar Penyimpanan Cache
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat mendefinisikan semua "store" cache aplikasi beserta
-    | driver-nya. Anda juga bisa membuat beberapa store dengan driver yang
-    | sama untuk mengelompokkan jenis data yang disimpan di cache.
-    |
-    | Driver yang didukung: "array", "database", "file", "memcached", "redis",
-    | "dynamodb", "octane", "null"
-    |
-    */
+    // Daftar store cache
 
     'stores' => [
 
@@ -92,17 +71,7 @@ return [
 
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Awalan Kunci Cache
-    |--------------------------------------------------------------------------
-    |
-    | Saat memakai penyimpanan cache APC, database, memcached, Redis, atau
-    | DynamoDB, bisa jadi ada aplikasi lain yang memakai cache yang sama.
-    | Karena itu, Anda dapat memberi awalan pada setiap kunci cache agar tidak
-    | bertabrakan.
-    |
-    */
+    // Awalan kunci cache
 
     'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_cache_'),
 

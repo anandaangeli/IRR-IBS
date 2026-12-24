@@ -6,9 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Buat tabel antrean kerja (jobs, job_batches, failed_jobs).
-     */
+    // Buat tabel antrean kerja (jobs, job_batches, failed_jobs)
     public function up(): void
     {
         Schema::create('jobs', function (Blueprint $table) {
@@ -45,9 +43,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Batalkan migrasi: hapus ketiga tabel tadi.
-     */
     public function down(): void
     {
         Schema::dropIfExists('jobs');

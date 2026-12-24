@@ -162,7 +162,8 @@ class WorkflowEngine
                     $d->update(['document_no' => $no, 'sequence_no' => $seq, 'month' => now()->month, 'year' => now()->year]);
                 }
                 $this->move($d, $user, 'DRAFT', $action, 'VERIF_1', $note, ['rejected_from_stage' => null]);
-                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
+                $this->notifyNext($d, $this->mail->emails($d, 'CHECKER1'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');
+            } elseif ($from === 'VERIF_1') { // Checker 1 -> Verif 2
                 $this->requireConfig($user, $d, 'CHECKER1', 'CHECKER1');
                 $this->move($d, $user, 'VERIF_1', $action, 'VERIF_2', $note);
                 $this->notifyNext($d, $this->mail->emails($d, 'CHECKER2'), 'Approval Request', 'Ada dokumen IRR yang menunggu verifikasi Anda.');
@@ -245,7 +246,7 @@ class WorkflowEngine
             } elseif ($d->status === 'IN_APPROVAL') {
                 $lvl = $this->requireApprover($d, $user);
                 $stage = "APPROVAL_LVL_{$lvl}";
-                // Tipe 1 (lanjut): cukup Budget. Tipe 2 (ulang): approver level bawah ikut dikabari karena akan menyetujui lagi.
+                // Tipe 2: approver di bawahnya ikut dikabari
                 $to = $this->mail->emails($d, 'CHECKER2');
                 if (\App\Models\Setting::workflowType() === 2) {
                     $to = array_merge($to, $this->mail->emails($d, 'APPROVAL', null, $lvl));

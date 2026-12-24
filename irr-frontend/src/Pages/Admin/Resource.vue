@@ -49,7 +49,7 @@ const permitOptions = computed(() => props.config.fields.find((f) => f.name === 
 const formFields = computed(() => (isMatrix.value
   ? props.config.fields.filter((f) => !['permit_id', 'type', 'lvl_approval'].includes(f.name))
   : [...props.config.fields].sort((a, b) => (a.name === 'is_active') - (b.name === 'is_active')))); // saklar Aktif paling bawah
-// Level = jabatan orangnya (1 = Checker 1, 2 = Checker 2, 3 = Approval), di layar cukup angkanya; Langkah = urutan giliran, hanya dipakai Approval
+// Level: 1 Checker 1, 2 Checker 2, 3 Approval. Langkah: urutan approval
 const levelOptions = [
   { v: 'CHECKER1', l: 'Level 1' }, { v: 'CHECKER2', l: 'Level 2' },
   { v: 'APPROVAL', l: 'Level 3' },

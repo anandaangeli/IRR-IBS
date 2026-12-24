@@ -11,16 +11,10 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
-    /**
-     * Password bawaan untuk user buatan factory (dipakai ulang agar cepat).
-     */
+    // Password bawaan untuk user buatan factory (dipakai ulang agar cepat)
     protected static ?string $password;
 
-    /**
-     * Data bawaan user contoh untuk keperluan tes.
-     *
-     * @return array<string, mixed>
-     */
+    // Data bawaan user contoh untuk keperluan tes
     public function definition(): array
     {
         return [
@@ -32,9 +26,7 @@ class UserFactory extends Factory
         ];
     }
 
-    /**
-     * Buat user dengan email yang belum terverifikasi.
-     */
+    // Buat user dengan email yang belum terverifikasi
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [

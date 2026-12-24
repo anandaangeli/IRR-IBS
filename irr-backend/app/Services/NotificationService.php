@@ -67,7 +67,7 @@ class NotificationService
         ])->render();
     }
 
-    /** Kirim lewat API Email Service, atau SMTP kalau EMAIL_VIA=smtp. Kegagalan hanya dicatat di log, tidak menggagalkan alur dokumen. */
+    /** Kirim lewat API Email Service, atau SMTP kalau EMAIL_VIA=smtp. Gagal kirim cukup dicatat di log. */
     private function post(string $to, string $subject, string $html): bool
     {
         $config = config('services.email_api');

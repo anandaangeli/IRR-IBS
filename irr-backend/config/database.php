@@ -4,30 +4,11 @@ use Illuminate\Support\Str;
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Nama Koneksi Database Bawaan
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat menentukan koneksi database di bawah yang dipakai
-    | sebagai koneksi bawaan untuk operasi database. Koneksi ini dipakai
-    | kecuali ada koneksi lain yang disebutkan secara khusus saat menjalankan
-    | query / perintah.
-    |
-    */
+    // Koneksi bawaan
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Koneksi Database
-    |--------------------------------------------------------------------------
-    |
-    | Berikut semua koneksi database yang didefinisikan untuk aplikasi.
-    | Tersedia contoh konfigurasi untuk setiap sistem database yang didukung
-    | Laravel. Anda bebas menambah / menghapus koneksi.
-    |
-    */
+    // Daftar koneksi
 
     'connections' => [
 
@@ -114,32 +95,14 @@ return [
 
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Tabel Catatan Migrasi
-    |--------------------------------------------------------------------------
-    |
-    | Tabel ini mencatat semua migrasi yang sudah dijalankan pada aplikasi.
-    | Dari informasi ini dapat diketahui migrasi mana di disk yang belum
-    | dijalankan di database.
-    |
-    */
+    // Tabel pencatat migrasi
 
     'migrations' => [
         'table' => 'migrations',
         'update_date_on_publish' => true,
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Database Redis
-    |--------------------------------------------------------------------------
-    |
-    | Redis adalah penyimpanan key-value sumber terbuka yang cepat dan
-    | canggih, dengan perintah yang lebih lengkap dibanding sistem key-value
-    | biasa seperti Memcached. Atur koneksinya di sini.
-    |
-    */
+    // Redis
 
     'redis' => [
 

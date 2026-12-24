@@ -6,9 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Buat tabel users, password_reset_tokens, dan sessions.
-     */
+    // Buat tabel users, password_reset_tokens, dan sessions
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
@@ -42,9 +40,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Batalkan migrasi: hapus ketiga tabel tadi.
-     */
     public function down(): void
     {
         Schema::dropIfExists('users');

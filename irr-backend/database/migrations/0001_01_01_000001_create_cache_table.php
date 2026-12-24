@@ -6,9 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Buat tabel cache dan cache_locks.
-     */
+    // Buat tabel cache dan cache_locks
     public function up(): void
     {
         Schema::create('cache', function (Blueprint $table) {
@@ -24,9 +22,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Batalkan migrasi: hapus kedua tabel tadi.
-     */
     public function down(): void
     {
         Schema::dropIfExists('cache');

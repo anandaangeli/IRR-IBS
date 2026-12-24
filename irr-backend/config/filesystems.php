@@ -2,31 +2,11 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Disk Filesystem Bawaan
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat menentukan disk filesystem bawaan yang dipakai
-    | framework. Disk "local" maupun berbagai disk berbasis cloud tersedia
-    | bagi aplikasi untuk menyimpan file.
-    |
-    */
+    // Disk bawaan
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Daftar Disk Filesystem
-    |--------------------------------------------------------------------------
-    |
-    | Di bawah ini Anda dapat mengatur disk filesystem sebanyak yang
-    | dibutuhkan, termasuk beberapa disk dengan driver yang sama. Contoh untuk
-    | sebagian besar driver yang didukung disediakan sebagai acuan.
-    |
-    | Driver yang didukung: "local", "ftp", "sftp", "s3"
-    |
-    */
+    // Daftar disk
 
     'disks' => [
 
@@ -62,16 +42,7 @@ return [
 
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Tautan Simbolis (Symbolic Link)
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat mengatur tautan simbolis yang dibuat saat perintah
-    | Artisan `storage:link` dijalankan. Kunci array adalah lokasi tautan dan
-    | nilainya adalah folder tujuannya.
-    |
-    */
+    // Tautan untuk `php artisan storage:link`
 
     'links' => [
         public_path('storage') => storage_path('app/public'),

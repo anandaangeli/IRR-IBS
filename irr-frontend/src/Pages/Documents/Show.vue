@@ -128,7 +128,7 @@ const t0 = props.doc.technical_info || {};
 const rowsOf = (a) => (Array.isArray(a) ? a.map((x) => ({ ...x })) : []); // data lama berbentuk objek tetap tidak dipakai
 // Form data Checker: info teknis, ringkasan finansial, dan footnote
 const dataForm = useForm({
-  technical: { others: t0.others || '' }, // satu editor teks kaya (HTML) untuk seluruh Technical Information; kunci 'others' dipertahankan agar data lama tetap terbaca
+  technical: { others: t0.others || '' }, // kunci 'others' dipakai agar data lama tetap terbaca
   financial: { ...Object.fromEntries(finResult.map(([k]) => [k, props.doc.financial_info?.[k] ?? null])), extra: rowsOf(props.doc.financial_info?.extra) },
   footnote: props.doc.footnote || '',
 });

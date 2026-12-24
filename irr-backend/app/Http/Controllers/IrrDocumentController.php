@@ -39,7 +39,7 @@ class IrrDocumentController extends Controller
     // Kolom site yang disalin dari master ke dokumen
     private const SITE_FIELDS = ['site_name', 'address', 'region', 'building_type', 'total_floor', 'building_tower_count'];
 
-    // Kolom site yang boleh diubah; nama, alamat, dan tipe gedung ikut hot pipeline (kiriman untuk kolom itu diabaikan)
+    // Kolom site yang boleh diubah; sisanya ikut hot pipeline
     private const SITE_RULES = [
         'site_info.region' => 'nullable|string|max:100',
         'site_info.total_floor' => 'nullable|integer|min:0', 'site_info.building_tower_count' => 'nullable|integer|min:0',
@@ -114,7 +114,7 @@ class IrrDocumentController extends Controller
         return $user->role !== 'ADMIN' && Permissions::has($user, 'view_history') && $d->id === $this->lastApproved($d->site_id)?->id;
     }
 
-    // Riwayat Renewal, satu bentuk untuk semua site: IRR asli terakhir (kalau ada) di atas, data contoh di bawahnya
+    // Riwayat Renewal: IRR asli terakhir, lalu data contoh
     public function siteHistory(Request $r)
     {
         if (! Permissions::has($r->user(), 'view_history')) {
@@ -382,7 +382,7 @@ class IrrDocumentController extends Controller
         return back()->with('success', 'Berkas dihapus.');
     }
 
-    /** Ganti isi satu berkas pendukung saat gilirannya: semua berkas kalau perannya dicentang, selain itu hanya berkas tambahan perannya sendiri. */
+    /** Ganti berkas saat gilirannya, sesuai hak peran. */
     public function replace(Request $r, IrrAttachment $attachment)
     {
         $document = $attachment->document;
@@ -509,7 +509,7 @@ class IrrDocumentController extends Controller
         ]);
     }
 
-    /** Halaman publik hasil pindai QR: siapa menandatangani dokumen ini, sebagai apa, dan kapan. Tanpa NIK. */
+    /** Halaman publik hasil pindai QR, tanpa NIK. */
     public function verify(IrrDocument $document, string $signer, string $sig)
     {
         abort_unless(hash_equals(QrSign::sig($document->id, $signer), $sig), 403);
@@ -538,12 +538,12 @@ class IrrDocumentController extends Controller
     /** Tampilkan berkas inline (untuk viewer PDF); tetap dicatat di audit log. */
     public function view(IrrAttachment $attachment)
     {
-        // Selain pihak terkait, pembuat dokumen boleh melihat berkas wajib dan Summary Review dari IRR terakhir yang disetujui di sebuah site (acuan Renewal)
+        // Pembuat dokumen juga boleh melihat berkas IRR acuan Renewal
         $doc = $attachment->document;
         $ref = $doc && (isset(self::REQUIRED[$attachment->file_type]) || $attachment->file_type === 'INITIALED_PARAF') && $attachment->is_current && $this->isReference($doc, request()->user());
         $involved = (bool) $attachment->document?->isInvolving(request()->user());
         abort_unless($ref || $involved, 403);
-        // Bukan pihak terkait: berkas pendukung hanya boleh dipratinjau (Word/Excel otomatis terunduh, jadi ditolak)
+        // Selain pihak terkait hanya boleh pratinjau
         abort_if(! $involved && in_array($attachment->file_type, self::REQUIRED_NEW) && ! preg_match('~^(application/pdf|image/)~', (string) $attachment->mime_type), 403);
         AuditLogService::record('DOWNLOAD_FILE', "Lihat {$attachment->original_name}", $attachment->document, null, ['file' => $attachment->original_name]);
 

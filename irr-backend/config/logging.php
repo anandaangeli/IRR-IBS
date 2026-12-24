@@ -7,48 +7,18 @@ use Monolog\Processor\PsrLogMessageProcessor;
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Channel Log Bawaan
-    |--------------------------------------------------------------------------
-    |
-    | Opsi ini menentukan channel log bawaan untuk menulis pesan ke log.
-    | Nilainya harus sama dengan salah satu channel yang ada di daftar
-    | "channels" di bawah.
-    |
-    */
+    // Channel log bawaan
 
     'default' => env('LOG_CHANNEL', 'stack'),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Channel Log Deprecation
-    |--------------------------------------------------------------------------
-    |
-    | Opsi ini menentukan channel log untuk mencatat peringatan tentang fitur
-    | PHP dan library yang sudah usang (deprecated). Dengan begitu aplikasi
-    | bisa disiapkan untuk versi mayor dependensi berikutnya.
-    |
-    */
+    // Log untuk fitur yang sudah usang
 
     'deprecations' => [
         'channel' => env('LOG_DEPRECATIONS_CHANNEL', 'null'),
         'trace' => env('LOG_DEPRECATIONS_TRACE', false),
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Daftar Channel Log
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat mengatur channel log aplikasi. Laravel memakai
-    | library logging PHP Monolog, yang menyediakan beragam handler dan
-    | formatter log yang bebas Anda pakai.
-    |
-    | Driver yang tersedia: "single", "daily", "slack", "syslog", "errorlog",
-    | "monolog", "custom", "stack"
-    |
-    */
+    // Daftar channel log
 
     'channels' => [
 

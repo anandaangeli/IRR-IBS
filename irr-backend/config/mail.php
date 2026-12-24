@@ -2,37 +2,11 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Mailer Bawaan
-    |--------------------------------------------------------------------------
-    |
-    | Opsi ini menentukan mailer bawaan untuk mengirim semua email, kecuali
-    | ada mailer lain yang disebutkan secara khusus saat mengirim. Mailer
-    | tambahan dapat diatur di dalam array "mailers". Contoh tiap jenis mailer
-    | sudah disediakan.
-    |
-    */
+    // Mailer bawaan
 
     'default' => env('MAIL_MAILER', 'log'),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Konfigurasi Mailer
-    |--------------------------------------------------------------------------
-    |
-    | Di sini Anda dapat mengatur semua mailer yang dipakai aplikasi beserta
-    | pengaturannya. Beberapa contoh sudah disediakan dan Anda bebas menambah
-    | sendiri sesuai kebutuhan aplikasi.
-    |
-    | Laravel mendukung berbagai driver "transport" email untuk pengiriman.
-    | Tentukan driver yang dipakai tiap mailer di bawah. Anda juga boleh
-    | menambah mailer lain bila perlu.
-    |
-    | Didukung: "smtp", "sendmail", "mailgun", "ses", "ses-v2", "postmark",
-    | "resend", "log", "array", "failover", "roundrobin"
-    |
-    */
+    // Daftar mailer
 
     'mailers' => [
 
@@ -96,16 +70,7 @@ return [
 
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Alamat Pengirim ("From") Global
-    |--------------------------------------------------------------------------
-    |
-    | Anda mungkin ingin semua email dari aplikasi dikirim dengan alamat yang
-    | sama. Di sini Anda dapat menentukan nama dan alamat yang dipakai untuk
-    | semua email yang dikirim aplikasi.
-    |
-    */
+    // Pengirim bawaan
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),

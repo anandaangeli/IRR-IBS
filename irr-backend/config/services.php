@@ -2,17 +2,7 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Layanan Pihak Ketiga
-    |--------------------------------------------------------------------------
-    |
-    | File ini tempat menyimpan kredensial layanan pihak ketiga seperti
-    | Mailgun, Postmark, AWS, dan lainnya. File ini menjadi lokasi baku untuk
-    | informasi semacam itu, sehingga paket-paket punya satu file yang lazim
-    | untuk mencari kredensial layanan.
-    |
-    */
+    // Kredensial layanan luar
 
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),

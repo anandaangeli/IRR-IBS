@@ -73,7 +73,7 @@
                             </tr>
                         </table>
 
-                        <!-- Tombol: versi VML untuk Outlook (sudut membulat, seluruh area bisa diklik), versi biasa untuk email lain -->
+                        <!-- Tombol: VML untuk Outlook, biasa untuk yang lain -->
                         <div style="margin:26px 0;text-align:center;">
                             <!--[if mso]>
                             <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ $url }}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" stroke="f" fillcolor="#ED1C24">

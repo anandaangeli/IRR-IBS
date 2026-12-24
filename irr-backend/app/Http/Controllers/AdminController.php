@@ -130,7 +130,7 @@ class AdminController extends Controller
         return Inertia::render('Admin/Resource', [
             'resource' => $resource, 'filters' => $r->only('q', 'by', ...$selects->pluck(0)), 'rows' => $rows,
             'selects' => $selects->all(),
-            // Pilihan "cari berdasarkan kolom" tidak dipakai di produk dan di halaman yang punya dropdown penyaring
+            // Tanpa "cari per kolom" di produk dan halaman berpenyaring
             'searchBy' => $resource === 'permits' || $selects->isNotEmpty() ? null : collect($d['search'])->map(fn ($c) => [$c, collect($d['fields'])->firstWhere('name', $c)['label'] ?? $c])->all(),
             'matrix' => $resource === 'approvals' ? $this->matrix($r->q) : null,
             // Wajib/opsional di form mengikuti aturan validasi
@@ -190,7 +190,7 @@ class AdminController extends Controller
             ->get()->map(function ($p) use ($configs, $item) {
                 $all = $configs->get($p->permit_id, collect());
                 $steps = [];
-                // level = jabatan orang itu (Checker 1 / Checker 2 / Approval); langkah = urutan giliran approval (hanya Approval)
+                // level = jabatan; langkah = urutan approval
                 $add = function (string $label, string $role, $rows, string $level, ?int $langkah = null) use (&$steps, $item) {
                     $steps[] = ['label' => $label, 'role' => $role, 'level' => $level, 'langkah' => $langkah, 'items' => $rows->sortBy('valid_fr')->map($item)->values()->all()];
                 };
@@ -252,7 +252,7 @@ class AdminController extends Controller
         if (array_key_exists('password', $data) && ! $data['password']) {
             unset($data['password']); // kosong = tidak diubah
         }
-        // Approval matrix bisa sekalian diubah di semua produk: baris dengan orang, level, langkah, dan masa berlaku yang sama
+        // Ubah sekaligus di semua produk untuk baris yang sama
         // (dicari sebelum diubah); produk tiap baris lain tidak berubah
         $rows = collect([$m]);
         if ($resource === 'approvals' && $r->boolean('all_permits')) {
@@ -280,7 +280,7 @@ class AdminController extends Controller
             return back()->withErrors(['delete' => $d['inUseMessage'] ?? 'Data sudah dipakai dokumen, tidak bisa dihapus. Untuk produk, nonaktifkan saja.']);
         }
         $rows = collect([$m]);
-        // Approval matrix bisa sekalian dihapus di semua produk: orang, level, langkah, dan masa berlaku yang sama
+        // Hapus sekaligus di semua produk untuk baris yang sama
         if ($resource === 'approvals' && request()->boolean('all_permits')) {
             $rows = ApprovalConfig::where($m->only('nik', 'type', 'lvl_approval'))->get()
                 ->filter(fn ($c) => $c->valid_fr?->toDateString() === $m->valid_fr?->toDateString()
