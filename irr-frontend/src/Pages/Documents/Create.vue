@@ -76,12 +76,13 @@ watch(() => form.site_id, () => (draft.value = null)); // ganti site => batal ub
 const fileError = ref({}); // pesan per jenis berkas, 'extra' untuk berkas tambahan
 const checkFile = (f) => (!/\.(pdf|xlsx?|csv|docx?|jpe?g|png|gif|webp|zip)$/i.test(f.name) ? `${f.name}: jenis berkas tidak didukung.`
   : f.size > 10 * 1024 * 1024 ? `${f.name}: ukurannya lebih dari 10 MB.` : '');
+// P&L yang sudah diambil dari riwayat tidak bisa diunggah lagi
+const taken = (type) => type === 'PNL_HISTORY' && !!form.reuse_pnl;
 const setFile = (type, file) => {
-  if (!file) return;
+  if (!file || taken(type)) return;
   fileError.value[type] = checkFile(file);
   if (fileError.value[type]) return;
   form.files = { ...form.files, [type]: file };
-  if (type === 'PNL_HISTORY') form.reuse_pnl = ''; // unggahan sendiri menggantikan pilihan riwayat
 };
 // Pilih riwayat P&L membatalkan berkas yang baru diunggah
 const useHistory = () => { const { PNL_HISTORY, ...rest } = form.files; form.files = rest; };
@@ -279,15 +280,15 @@ const discard = async () => {
         <div class="space-y-3 rounded-md border border-line bg-white p-5">
           <h2 class="font-semibold">Berkas pendukung <span class="text-brand">*</span></h2>
           <p class="text-xs text-mute">Wajib saat dikirim, boleh menyusul untuk draft. PDF, Excel, Word, ZIP, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
-          <label v-for="(label, type) in required[form.irr_type]" :key="type" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm hover:border-ink"
-            :class="form.files[type] || stored[type] || type === 'PNL_HISTORY' && form.reuse_pnl ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line'" @dragover.prevent @drop.prevent="drop(type, $event)">
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] ? Check : Upload" class="h-4 w-4" /></span>
+          <label v-for="(label, type) in required[form.irr_type]" :key="type" class="flex min-w-0 items-center gap-3 rounded-md border px-3 py-2.5 text-sm" :aria-disabled="taken(type)"
+            :class="[form.files[type] || stored[type] || taken(type) ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line', taken(type) ? 'cursor-not-allowed' : 'cursor-pointer hover:border-ink']" @dragover.prevent @drop.prevent="drop(type, $event)">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] || taken(type) ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] || taken(type) ? Check : Upload" class="h-4 w-4" /></span>
             <span class="min-w-0">
               <span class="block font-medium">{{ label }} <span class="text-brand">*</span></span>
-              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name || (type === 'PNL_HISTORY' && form.reuse_pnl ? undefined : stored[type])">{{ type === 'PNL_HISTORY' && form.reuse_pnl ? 'Memakai P&L dari riwayat site' : form.files[type]?.name || stored[type] || 'Seret berkas ke sini atau klik' }}</span>
+              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name || (taken(type) ? undefined : stored[type])">{{ taken(type) ? 'Sudah diambil dari riwayat lama' : form.files[type]?.name || stored[type] || 'Seret berkas ke sini atau klik' }}</span>
               <span v-if="fileError[type] || form.errors[`files.${type}`]" role="alert" class="err block">{{ fileError[type] || form.errors[`files.${type}`] }}</span>
             </span>
-            <input type="file" class="sr-only" @change="setFile(type, $event.target.files[0]); $event.target.value = ''" />
+            <input type="file" class="sr-only" :disabled="taken(type)" @change="setFile(type, $event.target.files[0]); $event.target.value = ''" />
           </label>
         </div>
         <div v-if="form.irr_type !== 'RENEWAL'" class="space-y-2 rounded-md border border-line bg-white p-5">
