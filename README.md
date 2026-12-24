@@ -17,14 +17,14 @@ irr-system/
 │   ├── sys-config/         .env Docker, uploads.ini, remoteip.conf, entrypoint.sh
 │   ├── Dockerfile
 │   └── docker-compose.yml  frontend + backend + db (MySQL)
-└── docs/                   Checklist SIT dan aset referensi
+└── docs/                   Checklist SIT dan naskah UAT
 ```
 
 Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan permintaan lain ke container `backend` (Laravel).
 
 ## Menjalankan (Docker)
 
-Pertama kali: salin `irr-backend/sys-config/.env.example` menjadi `.env` di folder yang sama, lalu isi `APP_KEY`.
+Pertama kali: salin `irr-backend/sys-config/.env.example` menjadi `.env` di folder yang sama, lalu isi `APP_KEY`. Untuk mencari site, isi juga `HOT_PIPELINE_TOKEN`.
 
 ```
 cd irr-backend
@@ -52,6 +52,18 @@ Dibuat oleh perintah `db:seed`. Masuk memakai NIK, password semuanya `password`.
 
 Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
 
+## Email notifikasi
+
+Diatur di `irr-backend/sys-config/.env`, lalu diterapkan dengan `docker compose up -d`.
+
+- **API email kantor** (`EMAIL_VIA=api`, bawaan): isi `ENDPOINT_API_POST_EMAIL`, `USER_EMAIL_API_AUTH`, dan `PASS_EMAIL_API_AUTH`. Alamat internal hanya terjangkau dari jaringan kantor atau VPN.
+- **SMTP** (`EMAIL_VIA=smtp`), untuk uji coba di luar kantor: isi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, dan `MAIL_FROM_NAME`. Gmail memakai `smtp.gmail.com`, port `587`, dan App Password.
+- `EMAIL_API_REDIRECT_TO`: kalau diisi, semua email dialihkan ke alamat itu (berlaku untuk API dan SMTP). Kosongkan agar sampai ke penerima asli.
+
+## Riwayat P&L (Renewal)
+
+Data riwayat lama masih berupa data contoh, dinyalakan lewat `PNL_HISTORY_DUMMY` di `docker-compose.yml`. Matikan kalau sumber aslinya sudah ada.
+
 ## QR di dokumen cetak
 
 QR berisi tautan verifikasi yang diawali `APP_URL` di `irr-backend/sys-config/.env`. Agar bisa dipindai dari HP:
@@ -66,6 +78,8 @@ Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bis
 
 Semua dijalankan lewat Docker, dengan satu-satunya konfigurasi di `irr-backend/sys-config/.env`. Tidak ada `.env` untuk jalan lokal.
 Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `irr-backend` (frontend dan backend perlu ikut di-rebuild).
+
+Tes dijalankan dengan PHP lokal dari `irr-backend`: buat berkas kosong `database/database.sqlite`, isi environment variable `APP_KEY`, lalu `php artisan test`.
 
 ## Berkas penting
 
