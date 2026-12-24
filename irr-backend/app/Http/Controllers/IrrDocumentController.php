@@ -137,7 +137,7 @@ class IrrDocumentController extends Controller
 
             return ['label' => self::REQUIRED[$type], 'url' => $see($a), 'note' => $a ? 'Word/Excel tidak bisa dipratinjau' : 'Tidak ada di dokumen ini'];
         }, self::REQUIRED_NEW);
-        $list = $shown ? [['year' => $d->year, 'document_no' => $d->document_no, 'asli' => true, 'pnl_url' => "/documents/{$d->id}/pre-irr?final=1", 'summary_url' => $url($summary), 'docs' => $docs]] : [];
+        $list = $shown ? [['year' => $d->year, 'document_no' => $d->document_no, 'asli' => true, 'pnl_id' => $pnl?->id, 'pnl_url' => "/documents/{$d->id}/pre-irr?final=1", 'summary_url' => $url($summary), 'docs' => $docs]] : [];
 
         $dummy = config('services.pnl_history.dummy') && $siteId !== '';
         $all = $dummy ? array_values(array_filter(app(DummyPnlHistory::class)->list($siteId), fn ($h) => ! $d || $h['year'] < $d->year)) : [];
@@ -148,12 +148,8 @@ class IrrDocumentController extends Controller
             return ['history' => null];
         }
 
-        // P&L yang bisa dipakai ulang: berkas asli dulu; kalau tidak ada, data contoh terbaru
-        $reuse = $pnl ? ['id' => $pnl->id, 'original_name' => $pnl->original_name, 'year' => $d->year, 'url' => $url($pnl)]
-            : ($old ? ['id' => DummyPnlHistory::REUSE_ID, 'original_name' => "pnl-contoh-{$old[0]['year']}.pdf", 'year' => $old[0]['year'], 'url' => $old[0]['pnl_url'], 'dummy' => true] : null);
-
         return ['history' => [
-            'dummy' => (bool) $old, 'document_no' => $list[0]['document_no'] ?? null, 'year' => $list[0]['year'] ?? null, 'list' => $list, 'pnl' => $reuse, 'years' => $years,
+            'dummy' => (bool) $old, 'document_no' => $list[0]['document_no'] ?? null, 'year' => $list[0]['year'] ?? null, 'list' => $list, 'years' => $years,
         ]];
     }
 
@@ -186,7 +182,7 @@ class IrrDocumentController extends Controller
             $need = $r->boolean('send') && isset($this->requiredFor($r->irr_type)[$type]) && ! in_array($type, $have);
             $rules["files.$type"] = ($need ? ($type === 'PNL_HISTORY' ? 'required_without:reuse_pnl|' : 'required|') : 'nullable|').self::FILE_RULE;
         }
-        $rules['reuse_pnl'] = 'nullable|integer'; // Renewal: pakai Riwayat P&L dari IRR terakhir
+        $rules['reuse_pnl'] = 'nullable|integer'; // Renewal: P&L riwayat yang dipilih (id lampiran, atau -tahun untuk contoh)
         $rules['extra'] = 'nullable|array|max:10';
         $rules['extra.*'] = self::FILE_RULE;
         // Berkas tambahan boleh tidak ada, tapi tiap berkas wajib diberi nama supaya jelas isinya
@@ -200,10 +196,9 @@ class IrrDocumentController extends Controller
         $data['site_id'] ??= '';
 
         $reuse = null;
-        // P&L contoh hanya berlaku untuk Renewal yang belum punya berkas P&L asli
-        $useDummy = (int) $r->reuse_pnl === DummyPnlHistory::REUSE_ID && $data['irr_type'] === 'RENEWAL'
-            && config('services.pnl_history.dummy') 
-            && ! $this->lastApproved($data['site_id'])?->attachments()->where('file_type', 'PNL_HISTORY')->where('is_current', true)->exists();
+        // Nilai negatif = P&L contoh pada tahun itu
+        $dummyYear = $data['irr_type'] === 'RENEWAL' && config('services.pnl_history.dummy') && (int) $r->reuse_pnl < 0 ? -(int) $r->reuse_pnl : null;
+        $useDummy = $dummyYear && in_array($dummyYear, array_column(app(DummyPnlHistory::class)->list($data['site_id']), 'year'));
         abort_if($r->filled('reuse_pnl') && ! Permissions::has($r->user(), 'view_history'), 403);
         if ($r->filled('reuse_pnl') && ! $useDummy) {
             $reuse = $data['irr_type'] === 'RENEWAL' ? $this->lastApproved($data['site_id'])?->attachments()->whereKey($data['reuse_pnl'])->where('file_type', 'PNL_HISTORY')->where('is_current', true)->first() : null;
@@ -225,7 +220,7 @@ class IrrDocumentController extends Controller
             }
         }
 
-        $doc = DB::transaction(function () use ($data, $r, $found, $reuse, $useDummy, $draft) {
+        $doc = DB::transaction(function () use ($data, $r, $found, $reuse, $useDummy, $dummyYear, $draft) {
             $master = $data['site_id'] !== '' ? MasterSite::firstOrCreate(['site_id' => $data['site_id']], $found ?? []) : null;
             if ($draft) {
                 $doc = $draft;
@@ -242,6 +237,13 @@ class IrrDocumentController extends Controller
             foreach ($data['files'] ?? [] as $type => $file) {
                 $this->attach($doc, $type, $file);
             }
+            // Pilihan riwayat menggantikan P&L yang sudah ada di draft
+            if (($reuse || $useDummy) && ! isset($data['files']['PNL_HISTORY'])) {
+                foreach ($doc->attachments()->where('file_type', 'PNL_HISTORY')->get() as $old) {
+                    $old->delete();
+                    DB::afterCommit(fn () => Storage::disk('local')->delete($old->file_path));
+                }
+            }
             if ($reuse && ! isset($data['files']['PNL_HISTORY'])) { // salin berkas lama, namanya diberi label renewal
                 $name = 'renewal-'.$reuse->original_name;
                 $path = "irr/{$doc->id}/".Str::random(40).'.'.pathinfo($reuse->file_path, PATHINFO_EXTENSION);
@@ -251,9 +253,8 @@ class IrrDocumentController extends Controller
                 AuditLogService::record('UPLOAD_FILE', "Salin {$name} dari {$reuse->document->document_no}", $doc, null, ['file' => $name, 'type' => 'PNL_HISTORY']);
             }
             if ($useDummy && ! isset($data['files']['PNL_HISTORY'])) { // buat berkas dari data contoh
-                $last = app(DummyPnlHistory::class)->list($data['site_id'])[0];
-                $pdf = app(DummyPnlHistory::class)->pdf($data['site_id'], $last['year'], 'pnl');
-                $name = "renewal-pnl-contoh-{$last['year']}.pdf";
+                $pdf = app(DummyPnlHistory::class)->pdf($data['site_id'], $dummyYear, 'pnl');
+                $name = "renewal-pnl-contoh-{$dummyYear}.pdf";
                 $path = "irr/{$doc->id}/".Str::random(40).'.pdf';
                 Storage::disk('local')->put($path, $pdf);
                 $doc->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => $name, 'file_path' => $path,
@@ -574,7 +575,7 @@ class IrrDocumentController extends Controller
     {
         // Jenis wajib: unggah ulang menjadi versi baru, versi lama diarsipkan (tetap bisa diunduh).
         // Selama Draft, ganti berkas tidak membuat riwayat versi (audit log Admin tetap mencatat unggahan).
-        // ponytail: berkas lama dibiarkan di disk; bersihkan bila penyimpanan jadi masalah.
+        // Berkas lama dibiarkan di disk; bersihkan bila penyimpanan jadi masalah.
         $version = 1;
         if ($type !== 'OTHER' && $doc->status === 'DRAFT') {
             $doc->attachments()->where('file_type', $type)->delete();

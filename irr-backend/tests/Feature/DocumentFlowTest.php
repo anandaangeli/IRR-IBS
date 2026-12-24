@@ -51,7 +51,7 @@ class DocumentFlowTest extends TestCase
         $old = IrrDocument::create(['document_no' => 'IRR/IBC/01/2025/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'month' => 1, 'year' => 2025, 'sequence_no' => 1, 'status' => 'APPROVED', 'created_by' => User::where('nik', '111002')->value('id')]);
         Storage::disk('local')->put('irr/old/pnl.pdf', 'x');
         $pnl = $old->attachments()->create(['file_type' => 'PNL_HISTORY', 'version' => 1, 'original_name' => 'pnl.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
-        $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.document_no', 'IRR/IBC/01/2025/0001')->assertJsonPath('history.pnl.id', $pnl->id);
+        $this->as('111001')->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.document_no', 'IRR/IBC/01/2025/0001')->assertJsonPath('history.list.0.pnl_id', $pnl->id);
         $lay = $old->attachments()->create(['file_type' => 'LAYOUT_BUILDING', 'version' => 1, 'original_name' => 'layout.pdf', 'file_path' => 'irr/old/pnl.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'uploaded_by' => $u->id]);
         $this->getJson('/documents/site-history?site_id=JKT001')->assertJsonPath('history.list.0.docs.1.url', "/attachments/{$lay->id}/view"); // berkas lain hanya untuk dilihat
         $this->get("/attachments/{$lay->id}/view")->assertOk();
@@ -91,13 +91,13 @@ class DocumentFlowTest extends TestCase
         $this->assertSame(now()->year - 1, $h['year']); // terbaru paling atas
         $this->assertCount(3, $h['list'][0]['docs']);
         $this->get($h['list'][0]['docs'][0]['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->get($h['pnl']['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($h['list'][1]['pnl_url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $f = fn () => UploadedFile::fake()->create('a.pdf', 10);
-        $this->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'RENEWAL', 'send' => 1, 'reuse_pnl' => -1,
+        $this->post('/documents', ['permit_id' => 'IBC', 'site_id' => 'JKT001', 'irr_type' => 'RENEWAL', 'send' => 1, 'reuse_pnl' => $h['list'][1]['pnl_id'],
             'files' => ['CUSTOMER_REVENUE' => $f(), 'LAYOUT_BUILDING' => $f(), 'ANTENNA_POLE' => $f()]])->assertSessionHasNoErrors();
-        $this->assertSame("renewal-pnl-contoh-{$h['year']}.pdf", IrrDocument::first()->attachments()->where('file_type', 'PNL_HISTORY')->value('original_name'));
+        $this->assertSame("renewal-pnl-contoh-{$h['list'][1]['year']}.pdf", IrrDocument::first()->attachments()->where('file_type', 'PNL_HISTORY')->value('original_name'));
         config(['services.pnl_history.dummy' => false]);
-        $this->get($h['pnl']['url'])->assertNotFound();
+        $this->get($h['list'][1]['pnl_url'])->assertNotFound();
     }
 
     // Berkas ZIP boleh diunggah, selain PDF, Office, dan gambar

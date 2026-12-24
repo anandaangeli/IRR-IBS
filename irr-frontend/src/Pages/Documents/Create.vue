@@ -79,8 +79,12 @@ const checkFile = (f) => (!/\.(pdf|xlsx?|csv|docx?|jpe?g|png|gif|webp|zip)$/i.te
 const setFile = (type, file) => {
   if (!file) return;
   fileError.value[type] = checkFile(file);
-  if (!fileError.value[type]) form.files = { ...form.files, [type]: file };
+  if (fileError.value[type]) return;
+  form.files = { ...form.files, [type]: file };
+  if (type === 'PNL_HISTORY') form.reuse_pnl = ''; // unggahan sendiri menggantikan pilihan riwayat
 };
+// Pilih riwayat P&L membatalkan berkas yang baru diunggah
+const useHistory = () => { const { PNL_HISTORY, ...rest } = form.files; form.files = rest; };
 const extraName = ref(''); // nama berkas tambahan, wajib diisi sebelum memilih berkas
 const extraLabels = ref([]); // nama tiap berkas tambahan, urutannya sama dengan form.extra
 const nameError = ref('');
@@ -280,7 +284,7 @@ const discard = async () => {
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] ? Check : Upload" class="h-4 w-4" /></span>
             <span class="min-w-0">
               <span class="block font-medium">{{ label }} <span class="text-brand">*</span></span>
-              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name || stored[type]">{{ form.files[type]?.name || stored[type] || (type === 'PNL_HISTORY' && form.reuse_pnl ? 'Memakai berkas dari IRR terakhir' : 'Seret berkas ke sini atau klik') }}</span>
+              <span class="block truncate text-xs text-mute" :title="form.files[type]?.name || (type === 'PNL_HISTORY' && form.reuse_pnl ? undefined : stored[type])">{{ type === 'PNL_HISTORY' && form.reuse_pnl ? 'Memakai P&L dari riwayat site' : form.files[type]?.name || stored[type] || 'Seret berkas ke sini atau klik' }}</span>
               <span v-if="fileError[type] || form.errors[`files.${type}`]" role="alert" class="err block">{{ fileError[type] || form.errors[`files.${type}`] }}</span>
             </span>
             <input type="file" class="sr-only" @change="setFile(type, $event.target.files[0]); $event.target.value = ''" />
@@ -323,27 +327,27 @@ const discard = async () => {
           </div>
           <p v-if="!history.list.length" class="px-3 py-3 text-xs text-mute">Tidak ada riwayat dalam {{ histYears }} tahun terakhir. Pilih rentang yang lebih lama di atas.</p>
           <ul class="divide-y divide-line">
-            <li v-for="h in history.list" :key="h.document_no" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3 py-2">
-              <span class="min-w-0 sm:w-56"><span class="block font-medium">{{ h.year }} <span v-if="h.asli" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Asli</span></span><span class="block break-all font-mono text-xs text-mute">{{ h.document_no }}</span></span>
-              <span class="order-2 flex shrink-0 gap-1.5 lg:order-3">
+            <li v-for="h in history.list" :key="h.document_no" class="flex items-center gap-x-3 whitespace-nowrap px-3 py-2">
+              <input :id="`pnl-${h.year}`" v-model="form.reuse_pnl" type="radio" name="reuse_pnl" :value="h.pnl_id" :disabled="!h.pnl_id" :aria-label="`Pakai P&L ${h.year}`" :title="h.pnl_id ? `Pakai P&L ${h.year}` : 'P&L tidak ada di dokumen ini'" @change="useHistory" />
+              <label :for="`pnl-${h.year}`" class="w-44 shrink-0" :class="h.pnl_id && 'cursor-pointer'"><span class="block font-medium">{{ h.year }} <span v-if="h.asli" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Asli</span></span><span class="block break-all font-mono text-xs text-mute">{{ h.document_no }}</span></label>
+              <span class="order-3 flex shrink-0 gap-1.5">
                 <template v-for="[u, l] in [[h.pnl_url, 'P&L'], [h.summary_url, 'Summary']]" :key="l">
                   <a v-if="u" :href="u" target="_blank" class="btn-ghost rounded-lg !px-2.5 !py-1 text-xs">{{ l }}</a>
                   <button v-else type="button" disabled class="btn-ghost cursor-not-allowed rounded-lg !px-2.5 !py-1 text-xs opacity-40" :title="`${l} tidak ada di dokumen ini`">{{ l }}</button>
                 </template>
               </span>
               <!-- berkas pendukung: hanya dilihat -->
-              <span class="order-3 flex w-full flex-wrap gap-x-4 gap-y-0.5 text-xs lg:order-2 lg:w-auto lg:flex-1">
+              <span class="order-2 flex min-w-0 flex-1 gap-x-3 text-xs">
                 <span class="text-mute">Lihat:</span>
                 <template v-for="f in h.docs" :key="f.label">
-                  <a v-if="f.url" :href="f.url" target="_blank" class="text-blue-600 hover:underline">{{ f.label }}</a>
-                  <span v-else class="cursor-not-allowed text-mute opacity-60" :title="f.note">{{ f.label }}</span>
+                  <a v-if="f.url" :href="f.url" target="_blank" :title="f.label" class="min-w-0 truncate text-blue-600 hover:underline">{{ f.label }}</a>
+                  <span v-else class="min-w-0 cursor-not-allowed truncate text-mute opacity-60" :title="`${f.label}: ${f.note}`">{{ f.label }}</span>
                 </template>
               </span>
             </li>
           </ul>
-          <label v-if="history.pnl" class="flex cursor-pointer items-center gap-2 border-t border-line bg-paper px-3 py-2.5"><input v-model="form.reuse_pnl" type="checkbox" :true-value="history.pnl.id" false-value="" />
-            <span class="font-medium">Pakai P&amp;L {{ history.pnl.dummy ? 'contoh ' : '' }}{{ history.pnl.year }} untuk dokumen ini</span></label>
-          <p v-else class="border-t border-line px-3 py-2 text-xs text-mute">P&amp;L belum ada di riwayat ini; unggah berkas yang baru.</p>
+          <label v-if="history.list.length" class="flex cursor-pointer items-center gap-2 border-t border-line bg-paper px-3 py-2.5"><input v-model="form.reuse_pnl" type="radio" name="reuse_pnl" value="" />
+            <span class="font-medium">Tidak pakai riwayat, unggah P&amp;L sendiri</span></label>
         </div>
 
     <div class="mt-4 flex justify-end gap-2 border-t border-line pt-4">

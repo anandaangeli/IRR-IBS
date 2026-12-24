@@ -9,9 +9,6 @@ use App\Models\MasterSite;
 // Kalau API aslinya sudah ada, ganti isi list() dan pdf(), lalu matikan PNL_HISTORY_DUMMY.
 class DummyPnlHistory
 {
-    /** Id penanda "pakai P&L contoh" pada reuse_pnl (id lampiran asli selalu positif). */
-    public const REUSE_ID = -1;
-
     // Berkas pendukung yang di riwayat hanya boleh dilihat: kind => judul
     public const SUPPORT = ['customer' => 'Customer and Revenue Projection', 'layout' => 'Layout Building', 'antena' => 'Data Antenna & Pole Existing'];
 
@@ -26,6 +23,7 @@ class DummyPnlHistory
 
             return [
                 'year' => $year,
+                'pnl_id' => -$year, // negatif supaya tidak bentrok dengan id lampiran asli
                 'document_no' => "CONTOH/IBC/12/{$year}/0001",
                 'pnl_url' => $url('pnl'),
                 'summary_url' => $url('summary'),

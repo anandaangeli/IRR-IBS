@@ -7,6 +7,7 @@ use App\Models\IrrDocument;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 // Mengirim email notifikasi alur dokumen lewat API Email
@@ -66,12 +67,13 @@ class NotificationService
         ])->render();
     }
 
-    /** Kirim lewat API Email Service. Kegagalan hanya dicatat di log, tidak menggagalkan alur dokumen. */
+    /** Kirim lewat API Email Service, atau SMTP kalau EMAIL_VIA=smtp. Kegagalan hanya dicatat di log, tidak menggagalkan alur dokumen. */
     private function post(string $to, string $subject, string $html): bool
     {
         $config = config('services.email_api');
+        $smtp = $config['via'] === 'smtp'; // di luar jaringan kantor
 
-        if (! $config['endpoint']) {
+        if (! $smtp && ! $config['endpoint']) {
             Log::warning('Email tidak dikirim: ENDPOINT_API_POST_EMAIL belum diisi', ['to' => $to, 'subject' => $subject]);
 
             return false;
@@ -82,6 +84,18 @@ class NotificationService
             $banner = '<div style="margin:0;padding:8px 12px;background:#fef3c7;color:#92400e;font:italic 12px Arial,sans-serif;text-align:center;">[Uji] Seharusnya untuk: '.e($to).'</div>';
             $html = preg_replace('/<body[^>]*>/i', '$0'.$banner, $html, 1) ?? $banner.$html;
             $to = $config['redirect_to'];
+        }
+
+        if ($smtp) {
+            try {
+                Mail::html($html, fn ($m) => $m->to($to)->subject($subject));
+            } catch (\Throwable $e) {
+                Log::error('SMTP gagal mengirim: '.$e->getMessage(), ['to' => $to]);
+
+                return false;
+            }
+
+            return true;
         }
 
         $endpoint = preg_match('~^https?://~i', $config['endpoint'])

@@ -1,16 +1,25 @@
 @php
     $statusLabel = [
-        'DRAFT' => 'Draft', 'VERIF_1' => 'Verifikasi 1', 'VERIF_2' => 'Verifikasi 2', 'PRE_APPROVED_PARAF' => 'Siap dikirim',
-        'IN_APPROVAL' => 'Dalam approval', 'APPROVED' => 'Disetujui', 'REVISION_REQUIRED' => 'Perlu revisi',
+        'DRAFT' => 'Draft', 'VERIF_1' => 'Menunggu verifikasi 1', 'VERIF_2' => 'Menunggu verifikasi 2', 'PRE_APPROVED_PARAF' => 'Siap dikirim',
+        'IN_APPROVAL' => 'Menunggu persetujuan', 'APPROVED' => 'Disetujui', 'REVISION_REQUIRED' => 'Perlu revisi',
     ][$doc->status] ?? $doc->status;
     $statusColor = [
         'APPROVED' => ['#047857', '#ecfdf5'], 'REVISION_REQUIRED' => ['#b91c1c', '#fef2f2'], 'IN_APPROVAL' => ['#003399', '#EEF2FB'],
-    ][$doc->status] ?? ['#92400e', '#fffbeb'];
+    ][$doc->status] ?? ['#7c3a0a', '#fdefc3'];
+    // Judul di badan email mengikuti jenis pada subjek
+    $heading = [
+        'Approval Request' => 'Permintaan persetujuan dokumen', 'Approval Update' => 'Pembaruan persetujuan dokumen',
+        'Request Rejected' => 'Permintaan dokumen ditolak',
+    ][$title] ?? $title;
+    $intro = $title === 'Approval Request'
+        ? 'Terdapat dokumen Internal Rate of Return (IRR) yang memerlukan verifikasi dan persetujuan Anda.'
+        : $what;
+    $cell = 'padding:10px 14px;border-top:1px solid #d5dbe5;';
     $rows = [
-        'Nomor dokumen' => $doc->document_no,
-        'Site' => $site,
+        'Nomor Dokumen' => $doc->document_no,
+        'Site / Lokasi' => $site,
         'Produk' => $doc->permit?->permit_desc ?? $doc->permit_id,
-        'Jenis' => $doc->irr_type === 'RENEWAL' ? 'Renewal' : 'New',
+        'Jenis' => $doc->irr_type === 'RENEWAL' ? 'Perpanjangan (Renewal)' : 'Baru (New)',
         'Diproses oleh' => $by,
     ];
 @endphp
@@ -21,67 +30,78 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>IRR Notification</title>
 </head>
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;">
+<body style="margin:0;padding:0;background:#ffffff;font-family:'Segoe UI',Arial,Helvetica,sans-serif;color:#111827;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;">
     <tr>
-        <td align="center" style="padding:24px 12px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">
+        <td align="center" style="padding:12px;">
+            <div style="max-width:700px;background:#f1f3f6;border-radius:12px;padding:28px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid #d5dbe5;border-top:6px solid #ED1C24;border-radius:10px;">
 
                 <tr>
-                    <td style="padding:18px 24px;border-bottom:3px solid #ED1C24;">
-                        <div style="font-size:12px;letter-spacing:1px;color:#6b7280;">IRR &middot; INTEGRATED READINESS REVIEW</div>
-                        <div style="margin-top:4px;font-size:18px;font-weight:bold;color:#111827;">{{ $title }}</div>
+                    <td style="padding:22px 26px 18px;background:#f8f9fb;border-bottom:1px solid #d5dbe5;">
+                        <div style="font-size:20px;font-weight:bold;color:#0f1f3d;">INTERNAL RATE OF RETURN (IRR)</div>
+                        <div style="font-size:13px;color:#4b5563;">PT. INFRASTRUKTUR BISNIS SEJAHTERA</div>
                     </td>
                 </tr>
 
                 <tr>
-                    <td style="padding:24px;font-size:14px;line-height:1.6;">
-                        <p style="margin:0 0 12px;">Yth. {{ $greeting }},</p>
-                        <p style="margin:0 0 20px;">{!! nl2br(e($what)) !!}</p>
+                    <td style="padding:24px 26px;font-size:14px;line-height:1.6;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;">
+                            <tr>
+                                <td valign="middle" style="padding-right:10px;">
+                                    <div style="width:14px;height:18px;border:2px solid #ED1C24;border-radius:3px;text-align:center;font-size:13px;line-height:18px;color:#ED1C24;">&#8801;</div>
+                                </td>
+                                <td valign="middle" style="font-size:16px;font-weight:bold;color:#0f1f3d;text-transform:uppercase;">{{ $heading }}</td>
+                            </tr>
+                        </table>
 
-                        <!-- Tombol: versi VML untuk Outlook (sudut membulat, seluruh area bisa diklik), versi biasa untuk email lain -->
-                        <div style="margin:4px 0 26px;">
-                            <!--[if mso]>
-                            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ $url }}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" stroke="f" fillcolor="#ED1C24">
-                                <w:anchorlock/>
-                                <center style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;">Buka dokumen</center>
-                            </v:roundrect>
-                            <![endif]-->
-                            <!--[if !mso]><!-- -->
-                            <a href="{{ $url }}" target="_blank" style="display:inline-block;min-width:160px;padding:13px 32px;background:#ED1C24;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;line-height:18px;color:#ffffff;text-align:center;text-decoration:none;">Buka dokumen</a>
-                            <!--<![endif]-->
-                        </div>
+                        <p style="margin:0 0 16px;">Yth. {{ $greeting }},</p>
+                        <p style="margin:0 0 20px;">{!! nl2br(e($intro)) !!} Berikut rincian dokumen:</p>
 
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:6px;font-size:14px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d5dbe5;border-top:0;font-size:14px;">
                             @foreach ($rows as $label => $value)
                                 <tr>
-                                    <td width="38%" valign="top" style="padding:9px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;">{{ $label }}</td>
-                                    <td valign="top" style="padding:9px 12px;border-bottom:1px solid #e5e7eb;font-weight:bold;word-break:break-word;">{{ $value }}</td>
+                                    <td width="33%" valign="top" style="{{ $cell }}background:#f8f9fb;border-right:1px solid #d5dbe5;">{{ $label }}</td>
+                                    <td valign="top" style="{{ $cell }}font-weight:bold;word-break:break-word;">{{ $value }}</td>
                                 </tr>
                             @endforeach
                             <tr>
-                                <td width="38%" valign="top" style="padding:9px 12px;color:#6b7280;">Status</td>
-                                <td valign="top" style="padding:9px 12px;">
-                                    <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:bold;color:{{ $statusColor[0] }};background:{{ $statusColor[1] }};">{{ $statusLabel }}</span>
+                                <td width="33%" valign="top" style="{{ $cell }}background:#f8f9fb;border-right:1px solid #d5dbe5;">Status</td>
+                                <td valign="top" style="{{ $cell }}">
+                                    <span style="display:inline-block;padding:3px 12px;border-radius:6px;font-size:12px;font-weight:bold;text-transform:uppercase;color:{{ $statusColor[0] }};background:{{ $statusColor[1] }};">{{ $statusLabel }}</span>
                                 </td>
                             </tr>
                         </table>
 
-                        <p style="margin:20px 0 0;font-size:12px;color:#6b7280;">
-                            Tombol tidak berfungsi? Salin tautan ini ke browser:<br>
+                        <!-- Tombol: versi VML untuk Outlook (sudut membulat, seluruh area bisa diklik), versi biasa untuk email lain -->
+                        <div style="margin:26px 0;text-align:center;">
+                            <!--[if mso]>
+                            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ $url }}" style="height:44px;v-text-anchor:middle;width:200px;" arcsize="14%" stroke="f" fillcolor="#ED1C24">
+                                <w:anchorlock/>
+                                <center style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;">BUKA DOKUMEN</center>
+                            </v:roundrect>
+                            <![endif]-->
+                            <!--[if !mso]><!-- -->
+                            <a href="{{ $url }}" target="_blank" style="display:inline-block;min-width:160px;padding:13px 32px;background:#ED1C24;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;line-height:18px;color:#ffffff;text-align:center;text-decoration:none;">BUKA DOKUMEN</a>
+                            <!--<![endif]-->
+                        </div>
+
+                        <div style="padding:14px 18px;background:#f8f9fb;border:1px solid #d5dbe5;border-radius:8px;font-size:13px;">
+                            Jika tombol di atas tidak dapat diklik, silakan salin tautan berikut ke browser:<br>
                             <a href="{{ $url }}" style="color:#003399;word-break:break-all;">{{ $url }}</a>
-                        </p>
+                        </div>
                     </td>
                 </tr>
 
                 <tr>
-                    <td style="padding:14px 24px;background:#f9fafb;border-top:1px solid #e5e7eb;border-radius:0 0 8px 8px;font-size:12px;line-height:1.5;color:#6b7280;text-align:center;">
-                        Email ini dikirim otomatis oleh sistem IRR. Mohon tidak membalas.<br>
+                    <td style="padding:18px 26px;background:#f8f9fb;border-top:1px solid #d5dbe5;border-radius:0 0 10px 10px;font-size:13px;line-height:1.6;color:#374151;text-align:center;">
+                        Email ini dikirim otomatis oleh sistem IRR. Mohon tidak membalas email ini.<br>
                         &copy; {{ date('Y') }} PT. Infrastruktur Bisnis Sejahtera. All rights reserved.
                     </td>
                 </tr>
 
             </table>
+            </div>
         </td>
     </tr>
 </table>

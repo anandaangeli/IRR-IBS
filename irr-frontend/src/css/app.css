@@ -34,11 +34,11 @@ h1.font-bold { font-weight: 600; letter-spacing: -0.6px; }
 .rich figure { margin: 0 0 .35rem; max-width: 100%; overflow-x: auto; }
 .rich table { border-collapse: collapse; width: auto; max-width: 100%; }
 .rich td, .rich th { border: 1px solid #000; padding: 1px 5px; overflow-wrap: normal; vertical-align: top; }
-.rich .indent-1 { margin-left: 2rem; } .rich .indent-2 { margin-left: 4rem; } .rich .indent-3 { margin-left: 6rem; } .rich .indent-4 { margin-left: 8rem; } .rich .indent-5 { margin-left: 10rem; }
+.rich .indent-1, .ck-content .indent-1 { margin-left: 2rem; } .rich .indent-2, .ck-content .indent-2 { margin-left: 4rem; } .rich .indent-3, .ck-content .indent-3 { margin-left: 6rem; } .rich .indent-4, .ck-content .indent-4 { margin-left: 8rem; } .rich .indent-5, .ck-content .indent-5 { margin-left: 10rem; }
 /* editor: huruf besar (16px) supaya mudah dibaca saat mengisi, lebih tinggi, fokus biru */
 :root { --ck-border-radius: 6px; --ck-color-base-border: #DCDFE4; --ck-color-focus-border: #003399; --ck-font-face: 'Public Sans', system-ui, sans-serif; }
 .ck-editor__editable { min-height: 13rem; max-height: 16rem; }
-.ck-editor__editable.ck-content { padding: .75rem 1rem !important; font-family: 'Public Sans', system-ui, sans-serif; font-size: 1rem; line-height: 1.6; }
+.ck-editor__editable.ck-content { padding: .75rem 1rem !important; font-family: Calibri, Arial, sans-serif; font-size: 1rem; line-height: 1.6; } /* huruf sama dengan cetakan, supaya posisi Tab tidak bergeser */
 .ck-content p { margin: 0 0 6px; }
 .ck-content ul { list-style: disc; padding-left: 1.5rem; } .ck-content ol { list-style: decimal; padding-left: 1.5rem; }
 .ck-editor__editable p.ck-placeholder::before, .ck-editor__editable .ck-placeholder::before { color: #9aa1ab; }

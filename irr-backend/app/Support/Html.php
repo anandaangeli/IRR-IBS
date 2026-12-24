@@ -32,7 +32,21 @@ class Html
             ->forceAttribute('table', 'class', 'rich-table'));
         $out = $san->sanitize($s);
 
-        return $tabs ? preg_replace_callback('#<p([^>]*)>(.*?)</p>#su', fn ($m) => str_contains($m[2], self::TAB)
-            ? "<p{$m[1]}><span class=\"tabrow\"><span>".implode('</span><span>', array_map(fn ($x) => preg_replace('/^[\s\x{00a0}]+|[\s\x{00a0}]+$/u', '', $x), preg_split('/[\s\x{00a0}]*\x{2003}[\s\x{00a0}\x{2003}]*/u', $m[2]))).'</span></span></p>' : $m[0], $out) : $out;
+        return $tabs ? preg_replace_callback('#<p([^>]*)>(.*?)</p>#su', fn ($m) => self::tabRow($m[0], $m[1], $m[2]), $out) : $out;
+    }
+
+    // "label Tab nilai" jadi dua kolom, nilainya di ujung kanan. Tab di awal baris hanya menjorokkan, tetap seperti diketik.
+    private static function tabRow(string $p, string $attr, string $text): string
+    {
+        preg_match('/^[\s\x{00a0}\x{2003}]*/u', $text, $lead);
+        $rest = substr($text, strlen($lead[0]));
+        if (! str_contains($rest, self::TAB)) {
+            return $p;
+        }
+        $cols = array_map(fn ($x) => preg_replace('/^[\s\x{00a0}]+|[\s\x{00a0}]+$/u', '', $x), preg_split('/[\s\x{00a0}]*\x{2003}[\s\x{00a0}\x{2003}]*/u', $rest));
+        $indent = mb_substr_count($lead[0], self::TAB); // 1 Tab selebar 1em, sama seperti di editor
+        $style = $indent ? " style=\"padding-left:{$indent}em\"" : '';
+
+        return "<p{$attr}><span class=\"tabrow\"><span{$style}>".implode('</span><span>', $cols).'</span></span></p>';
     }
 }

@@ -29,6 +29,7 @@ return [
     ],
 
     'email_api' => [
+        'via' => env('EMAIL_VIA', 'api'), // 'smtp' = kirim lewat MAIL_*
         'endpoint' => env('ENDPOINT_API_POST_EMAIL'),
         'user' => env('USER_EMAIL_API_AUTH'),
         'pass' => env('PASS_EMAIL_API_AUTH'),

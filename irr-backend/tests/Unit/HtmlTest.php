@@ -25,5 +25,8 @@ class HtmlTest extends TestCase
         $this->assertStringContainsString('<span class="tabrow"><span>Antena PKS BM</span><span>436</span></span>', $out);
         $this->assertStringContainsString('<p>biasa</p>', $out);
         $this->assertStringNotContainsString('tabrow', Html::rich("<p>a\u{2003}b</p>"));
+        // Tab di awal saja (mis. judul yang digeser) tidak diratakan kanan
+        $this->assertStringNotContainsString('tabrow', Html::rich("<p>\u{2003}\u{2003}IBC</p>", tabs: true));
+        $this->assertStringContainsString('<span style="padding-left:2em">Pole</span><span>12</span>', Html::rich("<p>\u{2003}\u{2003}Pole\u{2003}\u{2003}12</p>", tabs: true));
     }
 }
