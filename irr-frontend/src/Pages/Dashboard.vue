@@ -25,7 +25,7 @@ const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', mo
 
 <template>
   <div class="lg:flex lg:min-h-full lg:flex-col">
-    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+    <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-[28px] font-bold leading-9">{{ greet() }}, {{ user.salutation || 'Bapak/Ibu' }} {{ user.name.split(' ')[0] }}</h1>
         <p class="mt-2 text-[15px] text-mute">Berikut dokumen IRR yang perlu Anda tindak lanjuti hari ini.</p>

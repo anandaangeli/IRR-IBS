@@ -21,7 +21,6 @@ const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? 
 // hanya muncul bila lebih dari 300 ms. Selama tampil, semua klik terkunci
 const busy = ref('');
 let shownAt = 0;
-let cur = location.pathname + location.search; // halaman yang sedang dibuka
 sessionStorage.removeItem('prevPath'); // dibuka langsung/dimuat ulang: belum ada halaman sebelumnya
 let timer; // jeda menyembunyikan spinner
 let delay; // jeda sebelum spinner pindah halaman muncul
@@ -33,14 +32,12 @@ onMounted(() => {
     clearTimeout(delay);
     document.activeElement?.blur(); // tombol yang sedang fokus tidak bisa ditekan Enter lagi
     isGet = e.detail.visit.method === 'get';
+    // Simpan halaman asal untuk tombol Kembali. Dicatat saat mulai pindah, karena halaman
+    // tujuan sudah membacanya sebelum event 'navigate' jalan
+    if (isGet && e.detail.visit.url.pathname !== location.pathname) sessionStorage.setItem('prevPath', location.pathname + location.search);
     const show = () => { shownAt = Date.now(); busy.value = isGet ? 'Membuka halaman…' : 'Memproses, mohon tunggu…'; };
     // Pindah halaman: spinner baru muncul bila lebih dari 300 ms; simpan/hapus: langsung
     if (isGet) delay = setTimeout(show, 300); else show();
-  }));
-  // Simpan halaman sebelumnya, dipakai tombol Kembali di detail dokumen
-  off.push(router.on('navigate', (e) => {
-    const u = e.detail.page.url;
-    if (u !== cur) { sessionStorage.setItem('prevPath', cur); cur = u; }
   }));
   off.push(router.on('finish', () => {
     clearTimeout(delay); // halaman sudah siap sebelum 300 ms: spinner tidak jadi muncul

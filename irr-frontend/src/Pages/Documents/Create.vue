@@ -1,6 +1,6 @@
 <script setup>
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, Paperclip, Pencil, Send, Upload, X } from 'lucide-vue-next';
 import AppLayout from '../../Layouts/AppLayout.vue';
@@ -14,7 +14,7 @@ const props = defineProps({ permits: Array, required: Object, draft: Object }); 
 const d = props.draft;
 const form = useForm({ permit_id: d?.permit_id || '', site_id: d?.site_id || '', site_info: { ...(d?.site_info || {}) }, irr_type: d?.irr_type || 'NEW', extra: [], files: {}, reuse_pnl: '' });
 // Berkas yang sudah tersimpan di draft yang dilanjutkan
-const stored = Object.fromEntries((d?.attachments || []).filter((a) => a.file_type !== 'OTHER').map((a) => [a.file_type, a.original_name]));
+const stored = reactive(Object.fromEntries((d?.attachments || []).filter((a) => a.file_type !== 'OTHER').map((a) => [a.file_type, a.original_name])));
 const storedExtra = (d?.attachments || []).filter((a) => a.file_type === 'OTHER');
 const history = ref(null); // IRR terakhir site ini (khusus Renewal)
 watch(() => form.irr_type, (t) => {
@@ -85,7 +85,11 @@ const setFile = (type, file) => {
   form.files = { ...form.files, [type]: file };
 };
 // Pilih riwayat P&L membatalkan berkas yang baru diunggah
-const useHistory = () => { const { PNL_HISTORY, ...rest } = form.files; form.files = rest; };
+const useHistory = () => {
+  const { PNL_HISTORY, ...rest } = form.files; form.files = rest;
+  // P&L lama di draft ikut dibuang, supaya kotaknya tidak tampak terisi
+  if (stored.PNL_HISTORY) { saved.PNL_HISTORY ||= 'lama'; delete stored.PNL_HISTORY; }
+};
 const extraName = ref(''); // nama berkas tambahan, wajib diisi sebelum memilih berkas
 const extraLabels = ref([]); // nama tiap berkas tambahan, urutannya sama dengan form.extra
 const nameError = ref('');
@@ -282,7 +286,7 @@ const discard = async () => {
           <p class="text-xs text-mute">Wajib saat dikirim, boleh menyusul untuk draft. PDF, Excel, Word, ZIP, atau gambar (jpg, png, gif, webp), maksimal 10 MB per berkas.</p>
           <label v-for="(label, type) in required[form.irr_type]" :key="type" class="flex min-w-0 items-center gap-3 rounded-md border px-3 py-2.5 text-sm" :aria-disabled="taken(type)"
             :class="[form.files[type] || stored[type] || taken(type) ? 'border-emerald-300 bg-emerald-50' : 'border-dashed border-line', taken(type) ? 'cursor-not-allowed' : 'cursor-pointer hover:border-ink']" @dragover.prevent @drop.prevent="drop(type, $event)">
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] || taken(type) ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] || taken(type) ? Check : Upload" class="h-4 w-4" /></span>
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md" :class="form.files[type] || stored[type] || taken(type) ? 'bg-emerald-500 text-white' : 'bg-paper text-mute'"><component :is="form.files[type] || stored[type] || taken(type) ? Check : Upload" class="h-4 w-4" /></span>
             <span class="min-w-0">
               <span class="block font-medium">{{ label }} <span class="text-brand">*</span></span>
               <span class="block truncate text-xs text-mute" :title="form.files[type]?.name || (taken(type) ? undefined : stored[type])">{{ taken(type) ? 'Sudah diambil dari riwayat lama' : form.files[type]?.name || stored[type] || 'Seret berkas ke sini atau klik' }}</span>
@@ -347,7 +351,7 @@ const discard = async () => {
               </span>
             </li>
           </ul>
-          <label v-if="history.list.length" class="flex cursor-pointer items-center gap-2 border-t border-line bg-paper px-3 py-2.5"><input v-model="form.reuse_pnl" type="radio" name="reuse_pnl" value="" />
+          <label v-if="history.list.length" class="flex cursor-pointer items-center gap-2 border-t border-line bg-paper px-3 py-2.5"><input v-model="form.reuse_pnl" type="radio" name="reuse_pnl" value="" @change="useHistory" />
             <span class="font-medium">Tidak pakai riwayat, unggah P&amp;L sendiri</span></label>
         </div>
 
