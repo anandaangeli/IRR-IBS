@@ -136,7 +136,7 @@ class IrrReportController extends Controller
     // Halaman riwayat di layar
     public function historyPage(Request $r)
     {
-        $rows = $this->history($r)->paginate(20)->withQueryString()->through(fn ($h) => $this->historyRow($h));
+        $rows = $this->history($r)->paginate(10)->withQueryString()->through(fn ($h) => $this->historyRow($h));
 
         return Inertia::render('Reports/History', ['rows' => $rows, 'filters' => $r->only('q', 'by', 'action', 'permit_id', 'type', 'from', 'to'), 'permits' => $this->permits()]);
     }

@@ -89,8 +89,7 @@ const uploadParaf = (e) => { const file = e.target.files[0]; if (file) router.po
 const parafFile = computed(() => props.doc.attachments.filter((a) => a.file_type === 'INITIALED_PARAF' && a.is_current).at(-1));
 
 // Rel progres alur: posisi dokumen di antara tahap (hanya nama tahap dan waktunya, tanpa nama jabatan).
-// Waktu di timeline ditulis format Inggris agar senada dengan nama tahapnya
-const histTime = (pred) => { const h = props.doc.histories.filter(pred).at(-1); return h ? new Date(h.acted_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null; };
+const histTime = (pred) => { const h = props.doc.histories.filter(pred).at(-1); return h ? fmt(h.acted_at) : null; };
 const steps = computed(() => [
   { label: 'Draft', done: 'Submitted', at: histTime((h) => h.stage === 'DRAFT') },
   { label: 'Verification 1', done: 'Verified 1', at: histTime((h) => h.stage === 'VERIF_1' && h.action === 'SUBMIT') },

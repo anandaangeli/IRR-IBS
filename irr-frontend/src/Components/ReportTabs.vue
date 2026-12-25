@@ -8,8 +8,8 @@ const active = (href) => usePage().url.startsWith(href);
 </script>
 
 <template>
-  <nav v-if="admin" class="mb-5 flex gap-5 border-b border-line" aria-label="Jenis laporan">
-    <Link v-for="[label, href] in tabs" :key="href" :href="href" class="-mb-px border-b-2 pb-2 text-sm font-medium"
-      :class="active(href) ? 'border-brand text-ink' : 'border-transparent text-mute hover:text-ink'">{{ label }}</Link>
+  <nav v-if="admin" class="mb-5 inline-flex gap-1 rounded-lg border border-line bg-white p-1" aria-label="Jenis laporan">
+    <Link v-for="[label, href] in tabs" :key="href" :href="href" class="rounded-md px-4 py-1.5 text-sm font-medium"
+      :class="active(href) ? 'bg-brand text-white' : 'text-mute hover:bg-paper hover:text-ink'">{{ label }}</Link>
   </nav>
 </template>

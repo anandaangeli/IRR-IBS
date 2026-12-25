@@ -35,14 +35,13 @@ const dur = (s) => {
   <ReportTabs />
   <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div>
-      <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Laporan</p>
-      <h1 class="mt-1 text-[28px] font-bold leading-9">Timeline dokumen IRR</h1>
-      <p class="mt-1 text-sm text-mute">Tanggal tiap tahap dari dokumen dibuat sampai disetujui, beserta lama prosesnya.</p>
+      <h1 class="text-[28px] font-bold leading-9">Timeline dokumen IRR</h1>
+      <p class="mt-2 text-[15px] text-mute">Tanggal tiap tahap dari dokumen dibuat sampai disetujui, beserta lama prosesnya.</p>
     </div>
     <a :href="exportUrl" class="btn-ghost rounded-lg"><Download class="h-4 w-4" />Export Excel</a>
   </div>
 
-  <div class="mb-5 rounded-2xl bg-paper p-3">
+  <div class="mb-5 rounded-lg bg-paper p-3">
     <DocFilter :filters="filters" :permits="permits" with-type @search="apply" />
   </div>
 
@@ -50,7 +49,7 @@ const dur = (s) => {
     <table class="w-full text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
         <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-3">
-          <th class="sticky left-0 w-[240px] min-w-[240px] bg-blue-100">Dokumen</th><th v-for="c in cols" :key="c" class="min-w-[120px]">{{ c }}</th><th class="min-w-[110px]">Total</th>
+          <th class="sticky left-0 w-[240px] min-w-[240px] bg-blue-100">Dokumen</th><th class="min-w-[150px]">Status</th><th v-for="c in cols" :key="c" class="min-w-[120px]">{{ c }}</th><th class="min-w-[110px]">Total</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
@@ -60,8 +59,8 @@ const dur = (s) => {
             <Link v-if="!isAdmin" :href="`/documents/${r.id}`" class="font-mono hover:text-brand">{{ r.document_no }}</Link>
             <span v-else class="font-mono">{{ r.document_no }}</span>
             <p class="text-xs text-mute">{{ r.site_name }} · {{ r.irr_type === 'RENEWAL' ? 'Renewal' : 'New' }}</p>
-            <div class="mt-1.5"><StatusBadge :status="r.status" /></div>
           </td>
+          <td><StatusBadge :status="r.status" /></td>
           <td v-for="(p, i) in r.points" :key="i" class="whitespace-nowrap tabular-nums">
             <template v-if="p">
               <div>{{ day(p) }} <span class="text-mute">{{ hour(p) }}</span></div>
@@ -74,7 +73,7 @@ const dur = (s) => {
             <div class="flex items-center gap-1.5 text-xs text-mute"><span class="h-1.5 w-1.5 rounded-full" :class="r.done ? 'bg-emerald-500' : 'bg-blue-500'" />{{ r.done ? 'selesai' : 'berjalan' }}</div>
           </td>
         </tr>
-        <tr v-if="!rows.data.length"><td :colspan="cols.length + 2" class="px-4 py-12 text-center text-mute">Tidak ada dokumen yang cocok.</td></tr>
+        <tr v-if="!rows.data.length"><td :colspan="cols.length + 3" class="px-4 py-12 text-center text-mute">Tidak ada dokumen yang cocok.</td></tr>
       </tbody>
     </table>
   </div>

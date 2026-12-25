@@ -193,8 +193,8 @@ const discard = async () => {
 
 <template>
   <div class="mb-5">
-    <h1 class="text-2xl font-bold">Buat dokumen IRR</h1>
-    <p class="text-sm text-mute">Kolom bertanda <span class="text-brand">*</span> wajib diisi. Isian langsung tersimpan sebagai draft.</p>
+    <h1 class="text-[28px] font-bold leading-9">Buat dokumen IRR</h1>
+    <p class="mt-2 text-[15px] text-mute">Kolom bertanda <span class="text-brand">*</span> wajib diisi. Isian langsung tersimpan sebagai draft.</p>
   </div>
 
   <form @submit.prevent>

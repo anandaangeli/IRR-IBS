@@ -68,7 +68,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
   <!-- Layar lebar: tinggi pas layar, yang di-scroll cuma isi halaman -->
   <div class="relative min-h-screen bg-paper lg:flex lg:h-screen lg:overflow-clip">
     <!-- Sidebar (layar lebar) -->
-    <aside class="hidden w-56 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
+    <aside class="hidden w-64 shrink-0 flex-col gap-6 px-4 py-4 lg:flex">
       <Link href="/dashboard" class="flex items-center gap-2.5">
         <span class="flex h-10 w-10 items-center justify-center rounded-[10px] border border-line bg-white"><img src="/ibs-logo.png" alt="" class="h-7 w-7" /></span>
         <span class="leading-tight"><span class="block font-semibold">IRR</span><span class="block text-xs text-mute">Document Management</span></span>
@@ -76,16 +76,16 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 
       <nav class="flex-1 space-y-5 overflow-y-auto [scrollbar-color:#DCDFE4_transparent] [scrollbar-width:thin]" aria-label="Menu utama">
         <div v-for="[group, items] in menu" :key="group" class="space-y-1">
-          <p class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-mute">{{ group }}</p>
+          <p class="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-mute">{{ group }}</p>
           <Link v-for="[label, href, icon] in items" :key="href" :href="href" class="nav-item" :class="{ 'nav-active': active(href) }">
-            <span class="nav-tile"><NavIcon :name="icon" class="h-[18px] w-[18px]" /></span>{{ label }}
+            <span class="nav-tile"><NavIcon :name="icon" class="h-5 w-5" /></span>{{ label }}
           </Link>
         </div>
       </nav>
 
       <div class="border-t border-line pt-3">
         <Link :href="trash[1]" class="nav-item" :class="{ 'nav-active': active(trash[1]) }">
-          <span class="nav-tile"><NavIcon :name="trash[2]" class="h-[18px] w-[18px]" /></span>{{ trash[0] }}
+          <span class="nav-tile"><NavIcon :name="trash[2]" class="h-5 w-5" /></span>{{ trash[0] }}
         </Link>
       </div>
 
@@ -121,7 +121,7 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
         <template v-for="([label, href], i) in crumbs" :key="i">
           <ChevronRight v-if="i" class="h-3.5 w-3.5 text-mute" />
           <component :is="href && i < crumbs.length - 1 ? Link : 'span'" :href="href"
-            :class="[i ? 'text-sm font-medium' : 'text-[11px] font-semibold uppercase tracking-wider text-mute', href && i < crumbs.length - 1 && 'hover:text-brand hover:underline', i && i < crumbs.length - 1 && 'text-mute']">{{ label }}</component>
+            :class="[i ? 'text-[15px] font-medium' : 'text-xs font-semibold uppercase tracking-wider text-mute', href && i < crumbs.length - 1 && 'hover:text-brand hover:underline', i && i < crumbs.length - 1 && 'text-mute']">{{ label }}</component>
         </template>
       </div>
 
@@ -145,8 +145,8 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
 </template>
 
 <style scoped>
-.nav-item { @apply flex items-center gap-2.5 rounded-[10px] border border-transparent py-1.5 pl-1.5 pr-2.5 text-sm font-medium text-mute hover:text-ink; }
-.nav-tile { @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white; }
+.nav-item { @apply flex items-center gap-2.5 rounded-[10px] border border-transparent py-1.5 pl-1.5 pr-2.5 text-[15px] font-medium text-mute hover:text-ink; }
+.nav-tile { @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-white; }
 .nav-active { @apply border-line bg-white text-ink; }
 .nav-active .nav-tile { @apply border-brand bg-brand text-white; }
 </style>

@@ -56,3 +56,7 @@ h1.font-bold { font-weight: 600; letter-spacing: -0.6px; }
 /* Tabel: garis antar baris lebih tegas, ditambah garis pemisah antar kolom */
 tbody.divide-line > tr:not([hidden]) ~ tr:not([hidden]) { border-color: #C3C8D0; }
 table td + td, table th + th { border-left: 1px solid #E3E6EA; }
+
+/* Tinggi baris semua tabel daftar sama (kecuali tabel dalam popup, yang kepalanya sticky) */
+main thead.bg-blue-100:not(.sticky) th { height: 2.5rem; }
+main thead.bg-blue-100:not(.sticky) + tbody > tr > td { height: 4rem; padding-top: 0.5rem; padding-bottom: 0.5rem; vertical-align: middle; }

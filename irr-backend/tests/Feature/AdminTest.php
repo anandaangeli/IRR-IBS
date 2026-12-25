@@ -36,6 +36,19 @@ class AdminTest extends TestCase
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'MASTER_DATA', 'description' => 'Ubah mode alur setelah reject']);
     }
 
+    // Dashboard Admin beda dari peran lain, dan pengguna nonaktif di approval matrix muncul di "Perlu dicek"
+    public function test_admin_dashboard(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        IrrDocument::create(['document_no' => 'IRR/IBC/07/2026/0001', 'permit_id' => 'IBC', 'site_id' => 'JKT001', 'status' => 'VERIF_1', 'month' => 7, 'year' => 2026, 'sequence_no' => 1, 'created_by' => 2]);
+        User::where('nik', '111002')->update(['is_active' => false]);
+
+        $this->as('111000')->get('/dashboard')->assertInertia(fn ($p) => $p->component('AdminDashboard')
+            ->where('kpi.running', 1)->where('kpi.days', null)->has('stuck', 1)
+            ->where('issues', fn ($i) => collect($i)->contains(fn ($x) => $x[0] === 'Pengguna nonaktif masih terdaftar')));
+        $this->as('111001')->get('/dashboard')->assertInertia(fn ($p) => $p->component('Dashboard'));
+    }
+
     // Satu kali tambah berlaku untuk semua produk yang dicentang; yang sudah ada dilewati
     public function test_approval_add_to_many_permits_at_once(): void
     {

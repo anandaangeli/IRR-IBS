@@ -6,6 +6,7 @@ import StatusBadge from '../Components/StatusBadge.vue';
 import DocFilter from '../Components/DocFilter.vue';
 import NavIcon from '../Components/NavIcon.vue';
 import DocActions from '../Components/DocActions.vue';
+import Pager from '../Components/Pager.vue';
 
 defineOptions({ layout: AppLayout });
 const props = defineProps({ docs: Array });
@@ -19,19 +20,27 @@ const shown = computed(() => {
   return props.docs.filter((d) => (!permit_id || d.permit_id === permit_id) && (!status || d.status === status)
     && (!t || [d.document_no, d.permit_id, d.permit_desc, d.site_name, d.site_id].some((v) => (v || '').toLowerCase().includes(t))));
 });
+// 10 dokumen per halaman
+const page = ref(1);
+const pages = computed(() => Math.max(1, Math.ceil(shown.value.length / 10)));
+const current = computed(() => Math.min(page.value, pages.value)); // tetap sah setelah dokumen dihapus
+const rows = computed(() => shown.value.slice((current.value - 1) * 10, current.value * 10));
+const paging = computed(() => ({
+  total: shown.value.length, current_page: current.value, last_page: pages.value,
+  from: (current.value - 1) * 10 + 1, to: (current.value - 1) * 10 + rows.value.length,
+}));
 const date = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 const open = (d) => router.visit(`/documents/${d.id}`);
 </script>
 
 <template>
   <div class="mb-5">
-    <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Utama</p>
-    <h1 class="mt-0.5 text-2xl font-bold">Antrean saya</h1>
-    <p class="text-sm text-mute">Dokumen yang menunggu tindakan Anda.</p>
+    <h1 class="text-[28px] font-bold leading-9">Antrean saya</h1>
+    <p class="mt-2 text-[15px] text-mute">Dokumen yang menunggu tindakan Anda.</p>
   </div>
 
   <div class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-paper p-3">
-    <DocFilter @search="(v) => (term = v)" />
+    <DocFilter @search="(v) => { term = v; page = 1; }" />
     <span v-if="filtering" class="text-xs text-mute">{{ shown.length }} dari {{ docs.length }} dokumen</span>
   </div>
 
@@ -41,7 +50,7 @@ const open = (d) => router.visit(`/documents/${d.id}`);
         <tr class="[&>th]:whitespace-nowrap [&>th]:px-3 md:[&>th]:px-4 [&>th]:py-3"><th>Dokumen</th><th class="hidden md:table-cell">Produk</th><th class="hidden w-24 md:table-cell">Jenis</th><th class="md:w-40">Status</th><th class="hidden w-32 xl:table-cell">Diubah</th><th class="text-right md:w-32">Aksi</th></tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="d in shown" :key="d.id" class="cursor-pointer [&>td]:px-3 md:[&>td]:px-4 [&>td]:py-3 hover:bg-paper" @click="open(d)">
+        <tr v-for="d in rows" :key="d.id" class="cursor-pointer [&>td]:px-3 md:[&>td]:px-4 [&>td]:py-3 hover:bg-paper" @click="open(d)">
           <td>
             <Link :href="`/documents/${d.id}`" class="font-mono" @click.stop>{{ d.document_no }}<span v-if="d.revised" class="text-mute"> (rev)</span></Link>
             <p class="text-xs text-mute">{{ d.site_id }} · {{ d.site_name }}</p>
@@ -62,4 +71,6 @@ const open = (d) => router.visit(`/documents/${d.id}`);
       <p class="mt-1 text-sm text-mute">{{ docs.length ? 'Coba ubah atau kosongkan filternya.' : 'Dokumen baru atau yang perlu direvisi akan muncul di sini.' }}</p>
     </div>
   </div>
+
+  <Pager :page="paging" @go="(n) => (page = n)" />
 </template>

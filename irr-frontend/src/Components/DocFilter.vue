@@ -50,6 +50,7 @@ watch(text, (v) => { if (!v.trim()) search(); });
       <option value="">Semua tahun</option>
       <option v-for="y in years" :key="y" :value="String(y)">{{ y }}</option>
     </select>
+    <slot /> <!-- filter tambahan dari halaman -->
     <input v-model="text" type="search" aria-label="Kata kunci" placeholder="Cari nomor, produk, site..." class="field !w-56" />
     <button type="submit" class="btn-brand"><Search class="h-4 w-4" />Cari</button>
   </form>

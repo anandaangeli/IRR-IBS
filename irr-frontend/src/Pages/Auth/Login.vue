@@ -20,8 +20,12 @@ function submit() {
 }
 
 // Garis kolom merah kalau error
-const field = (err) => ['w-full rounded-lg border bg-white px-4 py-3 text-base focus:outline-none focus:ring-[3px] disabled:bg-paper disabled:text-mute',
+const field = (err) => ['peer w-full rounded-lg border bg-white px-4 py-3 text-base focus:outline-none focus:ring-[3px] disabled:bg-paper disabled:text-mute',
   err ? 'border-brand ring-[3px] ring-brand/10' : 'border-line focus:border-blue-600 focus:ring-blue-600/15'];
+
+// Judul kolom: di dalam kotak saat kosong, naik ke garis atas saat diklik atau terisi
+const title = (err) => ['pointer-events-none absolute left-3 top-0 -translate-y-1/2 bg-white px-1 text-xs transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:text-base peer-focus:top-0 peer-focus:text-xs',
+  err ? 'text-brand-dark' : 'text-mute peer-focus:text-blue-600'];
 </script>
 
 <template>
@@ -39,20 +43,22 @@ const field = (err) => ['w-full rounded-lg border bg-white px-4 py-3 text-base f
         <div class="text-xs"><p class="text-sm font-medium">NIK atau password salah.</p>Periksa lagi lalu coba ulang. Akun nonaktif juga tidak bisa masuk.</div>
       </div>
 
-      <div class="mt-5 space-y-3.5">
+      <div class="mt-6 space-y-4">
         <div>
-          <label class="mb-1.5 block text-sm font-medium" for="login">NIK</label>
-          <input id="login" v-model="form.login" :autofocus="!props.login" autocomplete="username" placeholder="Masukkan NIK"
-            :disabled="form.processing" :class="field(form.errors.login)" @input="form.clearErrors('login')" />
+          <div class="relative">
+            <input id="login" v-model="form.login" :autofocus="!props.login" autocomplete="username" placeholder=" "
+              :disabled="form.processing" :class="field(form.errors.login)" @input="form.clearErrors('login')" />
+            <label :class="title(form.errors.login)" for="login">NIK</label>
+          </div>
           <p v-if="form.errors.login" class="mt-1.5 flex items-center gap-1.5 text-xs text-brand-dark"><AlertCircle class="h-3.5 w-3.5" />{{ form.errors.login }}</p>
           <p v-else-if="props.login" class="mt-1.5 text-xs text-mute">NIK diisi dari tautan email.</p>
         </div>
 
         <div>
-          <label class="mb-1.5 block text-sm font-medium" for="pw">Password</label>
           <div class="relative">
-            <input id="pw" v-model="form.password" :type="showPw ? 'text' : 'password'" :autofocus="!!props.login" autocomplete="current-password" placeholder="Masukkan password"
+            <input id="pw" v-model="form.password" :type="showPw ? 'text' : 'password'" :autofocus="!!props.login" autocomplete="current-password" placeholder=" "
               :disabled="form.processing" :class="[field(form.errors.password), 'pr-11']" @input="form.clearErrors('password')" />
+            <label :class="title(form.errors.password)" for="pw">Password</label>
             <!-- tombol lihat/sembunyikan password -->
             <button type="button" class="absolute inset-y-0 right-0 w-11 text-mute hover:text-ink" :aria-label="showPw ? 'Sembunyikan password' : 'Lihat password'" @click="showPw = !showPw">
               <component :is="showPw ? EyeOff : Eye" class="mx-auto h-[18px] w-[18px]" />

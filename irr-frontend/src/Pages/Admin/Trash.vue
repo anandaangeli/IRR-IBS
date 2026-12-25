@@ -22,18 +22,17 @@ const date = (d) => new Date(d).toLocaleString('id-ID', { day: '2-digit', month:
 
 <template>
   <div class="mb-5">
-    <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Sampah</p>
-    <h1 class="mt-0.5 text-2xl font-bold">Dokumen terhapus</h1>
-    <p class="text-sm text-mute">Draft yang dihapus pembuatnya. {{ isAdmin ? 'Setelah dikembalikan, dokumen muncul lagi sebagai Draft.' : 'Untuk mengembalikan dokumen, hubungi admin.' }}</p>
+    <h1 class="text-[28px] font-bold leading-9">Dokumen terhapus</h1>
+    <p class="mt-2 text-[15px] text-mute">Draft yang dihapus pembuatnya. {{ isAdmin ? 'Setelah dikembalikan, dokumen muncul lagi sebagai Draft.' : 'Untuk mengembalikan dokumen, hubungi admin.' }}</p>
   </div>
 
   <div class="overflow-x-auto rounded-md border border-line bg-white">
-    <table class="w-full text-left text-[13px]">
+    <table class="w-full min-w-[800px] table-fixed break-words text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
-        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Nomor dokumen</th><th>Site</th><th>Inisiator</th><th>Dihapus</th><th v-if="isAdmin" class="w-20 text-right">Aksi</th></tr>
+        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5"><th>Nomor dokumen</th><th>Site</th><th>Inisiator</th><th>Dihapus</th><th v-if="isAdmin" class="w-28 text-right">Aksi</th></tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="d in docs.data" :key="d.id" class="[&>td]:px-4 [&>td]:py-2.5 hover:bg-paper">
+        <tr v-for="d in docs.data" :key="d.id" class="[&>td]:px-4 [&>td]:py-4 hover:bg-paper">
           <td class="whitespace-nowrap font-mono">{{ d.document_no }}</td>
           <td>{{ d.site?.site_name || d.site_id }}</td>
           <td>{{ d.creator?.name || '-' }}</td>

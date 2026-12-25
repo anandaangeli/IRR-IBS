@@ -8,6 +8,7 @@ import SearchBar from '../../Components/SearchBar.vue';
 import Pager from '../../Components/Pager.vue';
 import ConfirmDelete from '../../Components/ConfirmDelete.vue';
 import vDialog from '../../dialog';
+import DateField from '../../Components/DateField.vue';
 
 defineOptions({ layout: AppLayout });
 // Satu halaman untuk produk, approval matrix, dan pengguna; kolomnya dari server
@@ -104,9 +105,8 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
 <template>
   <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
     <div class="min-w-0 flex-1">
-      <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Admin</p>
-      <h1 class="mt-0.5 text-2xl font-bold">{{ config.title }}</h1>
-      <p v-if="config.hint" class="text-sm text-mute">{{ config.hint }}</p>
+      <h1 class="text-[28px] font-bold leading-9">{{ config.title }}</h1>
+      <p v-if="config.hint" class="mt-2 text-[15px] text-mute">{{ config.hint }}</p>
     </div>
     <button class="btn-brand rounded-lg" :disabled="matrix && !matrix.length" @click="matrix ? addFor(permitId) : open(null)"><Plus class="h-4 w-4" />Tambah{{ noun }}</button>
   </div>
@@ -123,7 +123,7 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
 
   <ApprovalFlow v-if="matrix" :matrix="matrix" :permit-id="permitId" @edit="open" @remove="remove" />
   <div v-else class="overflow-x-auto rounded-md border border-line bg-white">
-    <table class="w-full text-left text-[13px]">
+    <table class="w-full min-w-[800px] table-fixed break-words text-left text-[13px]">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
         <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5">
           <th v-for="f in listFields" :key="f.name">{{ f.label }}</th><th class="w-28 text-right">Aksi</th>
@@ -208,6 +208,7 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
               <span v-if="wajib(f)" class="text-brand" aria-hidden="true">*</span><span v-else class="font-normal text-mute">(opsional)</span></label>
             <select v-if="f.type === 'select'" :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" class="field"><option value="">Pilih {{ f.label.toLowerCase() }}</option><option v-for="o in f.options" :key="o" :value="o">{{ o }}</option></select>
             <textarea v-else-if="f.type === 'textarea'" :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" :placeholder="f.placeholder" rows="3" class="field" />
+            <DateField v-else-if="f.type === 'date'" :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" class="field" />
             <input v-else :id="`f-${f.name}`" v-model="form[f.name]" v-bind="a11y(f.name, wajib(f))" :spellcheck="f.type === 'email' || f.name === 'nik' ? 'false' : undefined" :type="f.type" :placeholder="f.placeholder" :autocomplete="f.type === 'password' ? 'new-password' : 'off'" class="field" />
           </template>
           <p v-if="f.type === 'password' && editing !== 'new'" class="mt-1 text-xs text-mute">Kosongkan kalau password tidak diganti.</p>

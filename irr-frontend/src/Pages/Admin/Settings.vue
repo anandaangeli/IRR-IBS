@@ -17,9 +17,8 @@ const chip = (s) => (s.includes('✕') ? 'bg-brand-soft text-brand-dark' : s ===
 
 <template>
   <div class="mb-6">
-    <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Admin</p>
-    <h1 class="mt-1 text-[28px] font-bold leading-9">Pengaturan alur</h1>
-    <p class="mt-1 text-sm text-mute">Atur apa yang terjadi setelah approver menolak dokumen.</p>
+    <h1 class="text-[28px] font-bold leading-9">Pengaturan alur</h1>
+    <p class="mt-2 text-[15px] text-mute">Atur apa yang terjadi setelah approver menolak dokumen.</p>
   </div>
 
   <form class="max-w-3xl space-y-4 rounded-md border border-line bg-white p-6" @submit.prevent="form.put('/admin/settings', { preserveScroll: true })">

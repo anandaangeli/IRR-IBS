@@ -19,9 +19,8 @@ const open = (d) => router.visit(`/documents/${d.id}`);
 <template>
   <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
     <div>
-      <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Utama</p>
-      <h1 class="mt-0.5 text-2xl font-bold">Dokumen IRR</h1>
-      <p class="text-sm text-mute">Semua dokumen yang melibatkan Anda.</p>
+      <h1 class="text-[28px] font-bold leading-9">Dokumen IRR</h1>
+      <p class="mt-2 text-[15px] text-mute">Semua dokumen yang melibatkan Anda.</p>
     </div>
     <Link v-if="isBr" href="/documents/create" class="btn-brand rounded-lg"><Plus class="h-4 w-4" />Buat IRR</Link>
   </div>
