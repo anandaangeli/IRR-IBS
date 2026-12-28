@@ -66,6 +66,11 @@ const pakaiLangkah = computed(() => form.type === 'APPROVAL');
 // Checker selalu langkah 1; Approval default langkah 1 kalau belum diisi
 watch(() => form.type, (t) => { if (isMatrix.value && (t !== 'APPROVAL' || !form.lvl_approval)) form.lvl_approval = 1; });
 
+// Lebar tetap kolom pendek di tabel pengguna, sisa ruang dibagi untuk Nama dan Email
+const lebarKolom = computed(() => (props.resource === 'users'
+  ? { nik: 'w-20', salutation: 'w-20', department: 'w-32', role: 'w-28', is_active: 'w-[72px]' }
+  : {}));
+
 // Judul bagian dan kolom yang lebar penuh, per halaman
 const bagian = {
   approvals: { nik: 'Orang yang bertugas', valid_fr: 'Masa berlaku (kosongkan kalau berlaku terus)' },
@@ -123,16 +128,18 @@ const deleting = computed(() => props.rows?.data.find((r) => r.id === confirmDel
 
   <ApprovalFlow v-if="matrix" :matrix="matrix" :permit-id="permitId" @edit="open" @remove="remove" />
   <div v-else class="overflow-x-auto rounded-md border border-line bg-white">
-    <table class="w-full min-w-[800px] table-fixed break-words text-left text-[13px]">
+    <table class="w-full table-fixed break-words text-left text-[13px]" :class="resource !== 'users' && 'min-w-[800px]'">
       <thead class="bg-blue-100 text-[11px] uppercase tracking-wider text-blue-800">
-        <tr class="[&>th]:whitespace-nowrap [&>th]:px-4 [&>th]:py-2.5">
-          <th v-for="f in listFields" :key="f.name">{{ f.label }}</th><th class="w-28 text-right">Aksi</th>
+        <tr class="[&>th]:whitespace-nowrap [&>th]:py-2.5" :class="resource === 'users' ? '[&>th]:px-3' : '[&>th]:px-4'">
+          <th v-for="f in listFields" :key="f.name" :class="lebarKolom[f.name]">{{ f.label }}</th><th class="w-28 text-right">Aksi</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="row in rows.data" :key="row.id" class="[&>td]:px-4 [&>td]:py-2 hover:bg-paper">
+        <tr v-for="row in rows.data" :key="row.id" class="[&>td]:py-2 hover:bg-paper" :class="resource === 'users' ? '[&>td]:px-3' : '[&>td]:px-4'">
           <td v-for="f in listFields" :key="f.name" :class="f.name === 'nik' && 'tabular-nums'">
             <span v-if="f.type === 'checkbox'" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="row[f.name] ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ row[f.name] ? 'Ya' : 'Tidak' }}</span>
+            <!-- garis bawah jadi spasi supaya CORPORATE_FINANCE turun baris per kata -->
+            <template v-else-if="f.name === 'department'">{{ row[f.name]?.replaceAll('_', ' ') ?? '-' }}</template>
             <template v-else>{{ row[f.name] ?? '-' }}</template>
           </td>
           <td class="whitespace-nowrap text-right">

@@ -16,8 +16,8 @@ irr-system/
 │   ├── resources/views     Blade (shell Inertia, email, halaman verifikasi)
 │   ├── sys-config/         .env Docker, uploads.ini, remoteip.conf, entrypoint.sh
 │   ├── Dockerfile
-│   └── docker-compose.yml  frontend + backend + db (MySQL)
-└── docs/                   Checklist SIT dan naskah UAT
+│   ├── docker-compose.yml  frontend + backend + db (MySQL)
+│   └── docker-compose.server.yml  untuk Portainer di server (image diimpor)
 ```
 
 Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan permintaan lain ke container `backend` (Laravel).
