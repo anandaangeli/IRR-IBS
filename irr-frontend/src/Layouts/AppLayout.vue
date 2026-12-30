@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronRight, LoaderCircle } from 'lucide-vue-next';
+import { ChevronRight } from 'lucide-vue-next';
+import IbsLoader from '../Components/IbsLoader.vue';
 import NavIcon from '../Components/NavIcon.vue';
 
 const page = usePage();
@@ -17,32 +18,37 @@ const menu = computed(() => (user.value.role === 'ADMIN'
 // Sampah (dokumen terhapus) dipisah di bawah
 const trash = computed(() => ['Dokumen terhapus', user.value.role === 'ADMIN' ? '/admin/trash' : '/trash', 'sampah']);
 
-// Layar loading di tengah: simpan/hapus langsung muncul (minimal 0,5 detik); pindah halaman
-// hanya muncul bila lebih dari 300 ms. Selama tampil, semua klik terkunci
+// Loader: simpan/hapus langsung muncul (minimal 0,5 detik) menutupi seluruh layar; pindah halaman
+// menutupi area konten saja (menu tetap bisa diklik). Ganti halaman: langsung muncul minimal
+// DURASI_PINDAH supaya animasinya terlihat utuh; cari/filter: hanya bila lebih dari 300 ms
+const DURASI_PINDAH = 1800; // milidetik; kecilkan bila terasa lambat
+let minimal = 0; // lama tampil minimal untuk kunjungan yang sedang berjalan
 const busy = ref('');
 let shownAt = 0;
 sessionStorage.removeItem('prevPath'); // dibuka langsung/dimuat ulang: belum ada halaman sebelumnya
 let timer; // jeda menyembunyikan spinner
 let delay; // jeda sebelum spinner pindah halaman muncul
-let isGet = true;
+const isGet = ref(true); // true = pindah halaman, false = simpan/hapus
 const off = [];
 onMounted(() => {
   off.push(router.on('start', (e) => {
     clearTimeout(timer);
     clearTimeout(delay);
     document.activeElement?.blur(); // tombol yang sedang fokus tidak bisa ditekan Enter lagi
-    isGet = e.detail.visit.method === 'get';
+    isGet.value = e.detail.visit.method === 'get';
     // Simpan halaman asal untuk tombol Kembali. Dicatat saat mulai pindah, karena halaman
     // tujuan sudah membacanya sebelum event 'navigate' jalan
-    if (isGet && e.detail.visit.url.pathname !== location.pathname) sessionStorage.setItem('prevPath', location.pathname + location.search);
-    const show = () => { shownAt = Date.now(); busy.value = isGet ? 'Membuka halaman…' : 'Memproses, mohon tunggu…'; };
-    // Pindah halaman: spinner baru muncul bila lebih dari 300 ms; simpan/hapus: langsung
-    if (isGet) delay = setTimeout(show, 300); else show();
+    const gantiHalaman = isGet.value && e.detail.visit.url.pathname !== location.pathname;
+    minimal = gantiHalaman ? DURASI_PINDAH : isGet.value ? 0 : 500;
+    if (gantiHalaman) sessionStorage.setItem('prevPath', location.pathname + location.search);
+    const show = () => { shownAt = Date.now(); busy.value = isGet.value ? 'Membuka halaman…' : 'Memproses, mohon tunggu…'; };
+    // Cari/filter di halaman yang sama: ditunda 300 ms; ganti halaman dan simpan/hapus: langsung
+    if (isGet.value && !gantiHalaman) delay = setTimeout(show, 300); else show();
   }));
   off.push(router.on('finish', () => {
     clearTimeout(delay); // halaman sudah siap sebelum 300 ms: spinner tidak jadi muncul
-    // Simpan/hapus tampil minimal 0,5 detik; pindah halaman tidak ada durasi minimal
-    timer = setTimeout(() => (busy.value = ''), isGet ? 0 : Math.max(0, 500 - (Date.now() - shownAt)));
+    // Tahan sampai lama tampil minimal terpenuhi
+    timer = setTimeout(() => (busy.value = ''), Math.max(0, minimal - (Date.now() - shownAt)));
   }));
 });
 onUnmounted(() => off.forEach((f) => f()));
@@ -122,20 +128,26 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
         </template>
       </div>
 
-      <!-- scroll-region: posisi scroll diatur Inertia saat pindah halaman -->
-      <main scroll-region class="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6">
-        <!-- wadah selalu ada supaya pesan sukses terbaca pembaca layar -->
-        <div role="status"><div v-if="page.props.flash.success" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div></div>
-        <slot />
-      </main>
+      <!-- pembungkus relatif supaya loader hanya menutupi area konten -->
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        <!-- scroll-region: posisi scroll diatur Inertia saat pindah halaman -->
+        <main scroll-region class="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6">
+          <!-- wadah selalu ada supaya pesan sukses terbaca pembaca layar -->
+          <div role="status"><div v-if="page.props.flash.success" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ page.props.flash.success }}</div></div>
+          <slot />
+        </main>
+        <!-- loader pindah halaman; sticky agar tetap terlihat saat halaman panjang di layar kecil -->
+        <div v-if="busy && isGet" class="absolute inset-0 z-30 cursor-wait bg-white/90" aria-busy="true">
+          <div class="sticky top-0 flex h-full max-h-screen items-center justify-center"><IbsLoader :text="busy" /></div>
+        </div>
+      </div>
     </div>
   </div>
-  <!-- layar loading: menutupi seluruh layar, klik tidak tembus -->
+  <!-- layar loading simpan/hapus: menutupi seluruh layar, klik tidak tembus -->
   <Teleport to="body">
-    <div v-if="busy" class="fixed inset-0 z-[60] flex cursor-wait items-center justify-center bg-ink/40 backdrop-blur-sm" role="alertdialog" aria-busy="true" aria-live="assertive" aria-label="Sedang memuat" @keydown.prevent>
-      <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-10 py-8 shadow-2xl">
-        <LoaderCircle class="h-14 w-14 animate-spin text-brand" stroke-width="2.5" />
-        <p class="text-base font-semibold">{{ busy }}</p>
+    <div v-if="busy && !isGet" class="fixed inset-0 z-[60] flex cursor-wait items-center justify-center bg-ink/40 backdrop-blur-sm" role="alertdialog" aria-busy="true" aria-live="assertive" aria-label="Sedang memuat" @keydown.prevent>
+      <div class="rounded-2xl bg-white px-6 py-2 shadow-2xl">
+        <IbsLoader :text="busy" />
       </div>
     </div>
   </Teleport>

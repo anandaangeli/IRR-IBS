@@ -1,13 +1,20 @@
 # Nama project dipertahankan agar volume database dan unggahan lama tetap terpakai
 name: irr-system
 
+# Database ada di compose terpisah (folder Database/irr-db), jalankan itu lebih dulu
+
 services:
   frontend:
     build:
       context: ..
       dockerfile: irr-frontend/Dockerfile
-    ports: ["8081:80"]
+    ports: ["${APP_PORT:-8081}:80"]
     depends_on: [backend]
+    restart: unless-stopped
+    networks:
+      default:
+      app-network:
+        aliases: [irr_app] # nama yang dituju reverse proxy (port 8000)
 
   backend:
     build:
@@ -18,36 +25,24 @@ services:
     env_file:
       - path: sys-config/.env
         format: raw # nilai dibaca apa adanya, karakter $ tidak ditafsirkan
-    environment:
+    environment: # pengaturan per environment ada di sys-config/.env
       APP_NAME: IRR Document Management
-      APP_ENV: production
-      APP_DEBUG: "false"
-      DB_CONNECTION: mysql
-      DB_HOST: db
-      DB_DATABASE: irr
-      DB_USERNAME: irr
-      DB_PASSWORD: ${DB_PASSWORD:-irr_secret}
+      DB_PASSWORD_FILE: /run/secrets/db_password
       SESSION_DRIVER: database
       FILESYSTEM_DISK: local
-      PNL_HISTORY_DUMMY: "true" # data contoh riwayat P&L; matikan kalau sistem aslinya sudah ada
+    secrets: [db_password]
     volumes: ["irr_storage:/var/www/html/storage"]
-    depends_on:
-      db: { condition: service_healthy }
+    restart: unless-stopped # mencoba lagi kalau database belum siap
+    networks: [default, app-network]
 
-  db:
-    image: mysql:8.4
-    ports: ["127.0.0.1:3315:3306"] # akses dari DBeaver/TablePlus, hanya dari komputer ini
-    environment:
-      MYSQL_DATABASE: irr
-      MYSQL_USER: irr
-      MYSQL_PASSWORD: ${DB_PASSWORD:-irr_secret}
-      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-    volumes: ["irr_db:/var/lib/mysql"]
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
-      interval: 5s
-      retries: 20
+networks:
+  app-network:
+    external: true # dipakai bersama reverse proxy dan database
 
 volumes:
   irr_storage:
-  irr_db:
+
+# Berkas yang sama dengan yang dipakai folder database
+secrets:
+  db_password:
+    file: ${DB_PASSWORD_SECRET:-../database/secrets/db_password.txt}

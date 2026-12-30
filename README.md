@@ -7,6 +7,8 @@ Backend: Laravel 11. Frontend: Vue 3, Inertia.js, Tailwind CSS.
 
 ```
 irr-system/
+├── database/               compose MySQL + phpMyAdmin (data di database/mysql-irr, tidak masuk git)
+├── reverse-proxy/          compose nginx pintu masuk port 80
 ├── irr-frontend/           Vue 3 + Inertia
 │   ├── src/                Pages, Components, Layouts, css, app.js
 │   ├── Dockerfile          build Vite, disajikan nginx
@@ -16,8 +18,7 @@ irr-system/
 │   ├── resources/views     Blade (shell Inertia, email, halaman verifikasi)
 │   ├── sys-config/         .env Docker, uploads.ini, remoteip.conf, entrypoint.sh
 │   ├── Dockerfile
-│   ├── docker-compose.yml  frontend + backend + db (MySQL)
-│   └── docker-compose.server.yml  untuk Portainer di server (image diimpor)
+│   └── docker-compose.yml  frontend + backend (database terpisah)
 ```
 
 Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan permintaan lain ke container `backend` (Laravel).
@@ -26,17 +27,26 @@ Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan perminta
 
 Pertama kali: salin `irr-backend/sys-config/.env.example` menjadi `.env` di folder yang sama, lalu isi `APP_KEY`. Untuk mencari site, isi juga `HOT_PIPELINE_TOKEN`.
 
+Database ada di compose terpisah (folder `database`) dan tersambung lewat network `app-network`. Jalankan database lebih dulu.
+
 ```
-cd irr-backend
+docker network create app-network      # sekali saja, lewati kalau sudah ada
+# sekali saja: buat database/secrets/db_password.txt berisi password acak (tanpa baris baru)
+cd database
+docker compose up -d
+cd ../irr-backend
 docker compose up -d --build
+cd ../reverse-proxy                    # lewati kalau port 80 sudah dipakai proxy lain
+docker compose up -d
 docker compose exec backend php artisan db:seed --force   # sekali saja, data contoh
 ```
 
-- Aplikasi: http://localhost:8081
+- Aplikasi: http://localhost:8081, atau http://irr.localhost lewat reverse proxy
+- phpMyAdmin: http://localhost/pmaIRR/
 - Akun contoh: lihat [Akun contoh](#akun-contoh)
-- Password database selain bawaan: isi `DB_PASSWORD` di `sys-config/.env`, lalu tambahkan `--env-file sys-config/.env` pada perintah `docker compose`.
+- Password database selain bawaan: password ada di `database/secrets/db_password.txt`. Mengganti isinya setelah database terbentuk juga harus diikuti `ALTER USER` di MySQL.
 
-Mengulang dari bersih (menghapus semua data): `docker compose down -v`.
+Mengulang dari bersih (menghapus semua data): jalankan `docker compose down -v` di `irr-backend` (file unggahan), lalu hapus isi folder `database/mysql-irr` setelah database dimatikan.
 
 ## Akun contoh
 
@@ -51,6 +61,12 @@ Dibuat oleh perintah `db:seed`. Masuk memakai NIK, password semuanya `password`.
 | 111004 - 111008 | approver1@ibs.id - approver5@ibs.id | Approval tahap 1 - 5 |
 
 Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
+
+## Environment dan keamanan
+
+- Tiap folder punya `.env.example`. Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-backend/sys-config/.env`.
+- `.env` dan folder `secrets/` tidak boleh di-commit.
+- Di server Linux, berkas secret harus bisa dibaca container: `chmod 700 database/secrets; chmod 644 database/secrets/db_password.txt`.
 
 ## Email notifikasi
 
