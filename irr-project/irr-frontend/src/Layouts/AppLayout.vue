@@ -153,9 +153,4 @@ const allItems = computed(() => [...menu.value.flatMap(([, items]) => items), tr
   </Teleport>
 </template>
 
-<style scoped>
-.nav-item { @apply flex items-center gap-2.5 rounded-[10px] border border-transparent py-1.5 pl-1.5 pr-2.5 text-[15px] font-medium text-mute hover:text-ink; }
-.nav-tile { @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-white; }
-.nav-active { @apply border-line bg-white text-ink; }
-.nav-active .nav-tile { @apply border-brand bg-brand text-white; }
-</style>
+<style scoped src="../css/app-layout.css"></style>
