@@ -10,6 +10,4 @@ irr-backend/storage/framework/*/*
 irr-backend/storage/app/private/*
 irr-backend/tests
 
-database
-reverse-proxy
 **/secrets

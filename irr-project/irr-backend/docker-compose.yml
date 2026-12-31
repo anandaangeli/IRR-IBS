@@ -1,7 +1,7 @@
 # Nama project dipertahankan agar volume database dan unggahan lama tetap terpakai
 name: irr-system
 
-# Database ada di compose terpisah (folder Database/irr-db), jalankan itu lebih dulu
+# Database ada di compose terpisah (folder ../../database), jalankan itu lebih dulu
 
 services:
   frontend:
@@ -45,4 +45,4 @@ volumes:
 # Berkas yang sama dengan yang dipakai folder database
 secrets:
   db_password:
-    file: ${DB_PASSWORD_SECRET:-../database/secrets/db_password.txt}
+    file: ${DB_PASSWORD_SECRET:-../../database/secrets/db_password.txt}

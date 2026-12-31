@@ -1,4 +1,4 @@
-# Konteks build = root repo (lihat docker-compose.yml di folder ini)
+# Konteks build = folder irr-project (lihat docker-compose.yml di folder ini)
 FROM php:8.4-apache
 RUN apt-get update && apt-get install -y --no-install-recommends libzip-dev unzip \
     && docker-php-ext-install pdo_mysql zip \

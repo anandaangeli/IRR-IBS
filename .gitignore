@@ -1,12 +1,12 @@
 # Backend
-/irr-backend/.phpunit.cache
-/irr-backend/vendor
-/irr-backend/public/build
-/irr-backend/public/hot
-/irr-backend/public/storage
-/irr-backend/storage/*.key
-/irr-backend/storage/pail
-/irr-backend/auth.json
+/irr-project/irr-backend/.phpunit.cache
+/irr-project/irr-backend/vendor
+/irr-project/irr-backend/public/build
+/irr-project/irr-backend/public/hot
+/irr-project/irr-backend/public/storage
+/irr-project/irr-backend/storage/*.key
+/irr-project/irr-backend/storage/pail
+/irr-project/irr-backend/auth.json
 .env
 .env.backup
 .env.production
@@ -18,7 +18,7 @@ Homestead.yaml
 secrets/
 
 # Frontend
-/irr-frontend/node_modules
+/irr-project/irr-frontend/node_modules
 npm-debug.log
 yarn-error.log
 
@@ -37,6 +37,7 @@ node_modules
 /bootstrap
 /database/*
 !/database/docker-compose.yml
+!/database/.env.example
 !/database/z_config_php.ini
 /public
 # Catatan lokal (checklist, UAT, tangkapan layar) tidak disimpan di git
