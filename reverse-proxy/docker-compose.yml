@@ -1,0 +1,19 @@
+# Reverse proxy IRR: pintu masuk di port 80, diteruskan ke frontend dan phpMyAdmin
+# Kalau port 80 sudah dipakai proxy lain, jalankan dengan PROXY_PORT=8088
+name: irr-proxy
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: irr-proxy
+    restart: unless-stopped
+    ports: ["${PROXY_PORT:-80}:80"]
+    environment:
+      TZ: "Asia/Jakarta"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [app-network]
+
+networks:
+  app-network:
+    external: true

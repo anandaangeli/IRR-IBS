@@ -1,0 +1,48 @@
+<?php
+
+// Pesan validasi berbahasa Indonesia; pesan khusus di controller tetap dipakai lebih dulu
+return [
+    'required' => ':Attribute wajib diisi.',
+    'required_with' => ':Attribute wajib diisi.',
+    'required_without' => ':Attribute wajib diisi.',
+    'string' => ':Attribute harus berupa teks.',
+    'integer' => ':Attribute harus berupa angka bulat.',
+    'numeric' => ':Attribute harus berupa angka.',
+    'boolean' => ':Attribute harus ya atau tidak.',
+    'array' => ':Attribute tidak sesuai.',
+    'size' => ['array' => 'Jumlah :attribute tidak sesuai.'],
+    'date' => ':Attribute belum berupa tanggal yang benar.',
+    'email' => 'Format :attribute belum benar.',
+    'in' => 'Pilih :attribute dari daftar.',
+    'exists' => 'Pilih :attribute dari daftar.',
+    'unique' => ':Attribute sudah dipakai.',
+    'file' => ':Attribute harus berupa berkas.',
+    'mimes' => ':Attribute harus berformat :values.',
+    'uploaded' => ':Attribute gagal diunggah. Coba lagi dengan berkas maksimal 10 MB.',
+    'min' => ['numeric' => ':Attribute paling kecil :min.', 'string' => ':Attribute minimal :min karakter.', 'array' => ':Attribute minimal :min.'],
+    'max' => ['numeric' => ':Attribute paling besar :max.', 'string' => ':Attribute maksimal :max karakter.', 'array' => ':Attribute maksimal :max.', 'file' => ':Attribute maksimal 10 MB.'],
+
+    // Nama kolom yang tampil di pesan
+    'attributes' => [
+        'permit_id' => 'produk',
+        'site_id' => 'site',
+        'irr_type' => 'jenis IRR',
+        'files.CUSTOMER_REVENUE' => 'berkas Customer and Revenue Projection',
+        'files.LAYOUT_BUILDING' => 'berkas Layout Building',
+        'files.ANTENNA_POLE' => 'berkas Data Antenna & Pole Existing',
+        'files.PNL_HISTORY' => 'berkas Riwayat P&L',
+        'files.*' => 'berkas',
+        'file' => 'berkas',
+        'extra.*' => 'berkas tambahan',
+        'reason' => 'alasan',
+        'note' => 'catatan',
+        'footnote' => 'catatan kaki',
+        'login' => 'NIK',
+        'password' => 'password',
+        'site_info.region' => 'region',
+        'site_info.total_floor' => 'jumlah lantai',
+        'site_info.building_tower_count' => 'jumlah tower',
+        'financial.irr' => 'IRR',
+        'financial.npv' => 'NPV',
+    ],
+];

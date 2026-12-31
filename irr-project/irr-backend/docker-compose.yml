@@ -1,0 +1,48 @@
+# Nama project dipertahankan agar volume database dan unggahan lama tetap terpakai
+name: irr-system
+
+# Database ada di compose terpisah (folder ../../database), jalankan itu lebih dulu
+
+services:
+  frontend:
+    build:
+      context: ..
+      dockerfile: irr-frontend/Dockerfile
+    ports: ["${APP_PORT:-8081}:80"]
+    depends_on: [backend]
+    restart: unless-stopped
+    networks:
+      default:
+      app-network:
+        aliases: [irr_app] # nama yang dituju reverse proxy (port 8000)
+
+  backend:
+    build:
+      context: ..
+      dockerfile: irr-backend/Dockerfile
+      additional_contexts:
+        assets: service:frontend # manifest Vite diambil dari image frontend
+    env_file:
+      - path: sys-config/.env
+        format: raw # nilai dibaca apa adanya, karakter $ tidak ditafsirkan
+    environment: # pengaturan per environment ada di sys-config/.env
+      APP_NAME: IRR Document Management
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      SESSION_DRIVER: database
+      FILESYSTEM_DISK: local
+    secrets: [db_password]
+    volumes: ["irr_storage:/var/www/html/storage"]
+    restart: unless-stopped # mencoba lagi kalau database belum siap
+    networks: [default, app-network]
+
+networks:
+  app-network:
+    external: true # dipakai bersama reverse proxy dan database
+
+volumes:
+  irr_storage:
+
+# Berkas yang sama dengan yang dipakai folder database
+secrets:
+  db_password:
+    file: ${DB_PASSWORD_SECRET:-../../database/secrets/db_password.txt}

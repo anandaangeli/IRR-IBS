@@ -1,0 +1,13 @@
+.git
+docs
+**/node_modules
+**/vendor
+**/.env
+irr-backend/public/build
+irr-backend/public/hot
+irr-backend/storage/logs/*
+irr-backend/storage/framework/*/*
+irr-backend/storage/app/private/*
+irr-backend/tests
+
+**/secrets
