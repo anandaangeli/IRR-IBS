@@ -66,7 +66,7 @@ Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
 
 ## Environment dan keamanan
 
-- `database`, `irr-project`, dan `irr-project/irr-backend/sys-config` punya `.env.example` (`reverse-proxy` tidak memakai `.env`). Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-project/irr-backend/sys-config/.env`.
+- `database` dan `irr-project/irr-backend/sys-config` punya `.env.example` (`reverse-proxy` tidak memakai `.env`). Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-project/irr-backend/sys-config/.env`.
 - Berkas `.env` tidak boleh di-commit.
 
 ## Email notifikasi
