@@ -14,8 +14,6 @@
 Homestead.json
 Homestead.yaml
 
-# Password dan kunci rahasia
-secrets/
 
 # Frontend
 /irr-project/irr-frontend/node_modules

@@ -93,7 +93,7 @@ Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bis
 
 ## Pengembangan
 
-Semua dijalankan lewat Docker, dengan satu-satunya konfigurasi di `irr-project/irr-backend/sys-config/.env`. Tidak ada `.env` untuk jalan lokal.
+Semua dijalankan lewat Docker, dengan pengaturan aplikasi di `irr-project/irr-backend/sys-config/.env` dan password database di `database/.env`. Tidak ada `.env` untuk jalan tanpa Docker.
 Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `irr-project` (frontend dan backend perlu ikut di-rebuild).
 
 Tes dijalankan dengan PHP lokal dari `irr-project/irr-backend`: buat berkas kosong `database/database.sqlite`, isi environment variable `APP_KEY`, lalu `php artisan test`.
