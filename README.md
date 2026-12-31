@@ -10,6 +10,7 @@ project-ibs/
 ├── database/                   compose MySQL + phpMyAdmin (data di database/mysql-irr, tidak masuk git)
 ├── reverse-proxy/              compose nginx pintu masuk port 80
 └── irr-project/                konteks build Docker (.dockerignore ada di sini)
+    ├── docker-compose.yml      frontend + backend (database terpisah)
     ├── irr-frontend/           Vue 3 + Inertia
     │   ├── src/                Pages, Components, Layouts, css, app.js
     │   ├── Dockerfile          build Vite, disajikan nginx
@@ -18,8 +19,7 @@ project-ibs/
         ├── app/  config/  database/  routes/  tests/
         ├── resources/views     Blade (shell Inertia, email, halaman verifikasi)
         ├── sys-config/         .env Docker, uploads.ini, remoteip.conf, entrypoint.sh
-        ├── Dockerfile
-        └── docker-compose.yml  frontend + backend (database terpisah)
+        └── Dockerfile
 ```
 
 Container `frontend` (nginx) menyajikan aset hasil build dan meneruskan permintaan lain ke container `backend` (Laravel).
@@ -32,23 +32,23 @@ Database ada di compose terpisah (folder `database`) dan tersambung lewat networ
 
 ```
 docker network create app-network      # sekali saja, lewati kalau sudah ada
-# sekali saja: buat database/secrets/db_password.txt berisi password acak (tanpa baris baru)
+# sekali saja: salin database/.env.example menjadi database/.env, lalu isi DB_PASSWORD
 cd database
 docker compose up -d
-cd ../irr-project/irr-backend
+cd ../irr-project
 docker compose up -d --build
-cd ../../reverse-proxy                 # lewati kalau port 80 sudah dipakai proxy lain
+cd ../reverse-proxy                    # lewati kalau port 80 sudah dipakai proxy lain
 docker compose up -d
-cd ../irr-project/irr-backend
+cd ../irr-project
 docker compose exec backend php artisan db:seed --force   # sekali saja, data contoh
 ```
 
 - Aplikasi: http://localhost:8081, atau http://irr.localhost lewat reverse proxy
 - phpMyAdmin: http://localhost/pmaIRR/
 - Akun contoh: lihat [Akun contoh](#akun-contoh)
-- Password database selain bawaan: password ada di `database/secrets/db_password.txt`. Mengganti isinya setelah database terbentuk juga harus diikuti `ALTER USER` di MySQL.
+- Password database diisi di `database/.env` (`DB_PASSWORD`). Mengganti isinya setelah database terbentuk juga harus diikuti `ALTER USER` di MySQL.
 
-Mengulang dari bersih (menghapus semua data): jalankan `docker compose down -v` di `irr-project/irr-backend` (file unggahan), lalu hapus isi folder `database/mysql-irr` setelah database dimatikan.
+Mengulang dari bersih (menghapus semua data): jalankan `docker compose down -v` di `irr-project` (file unggahan), lalu hapus isi folder `database/mysql-irr` setelah database dimatikan.
 
 ## Akun contoh
 
@@ -66,9 +66,8 @@ Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
 
 ## Environment dan keamanan
 
-- Tiap folder punya `.env.example`. Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-project/irr-backend/sys-config/.env`.
-- `.env` dan folder `secrets/` tidak boleh di-commit.
-- Di server Linux, berkas secret harus bisa dibaca container: `chmod 700 database/secrets; chmod 644 database/secrets/db_password.txt`.
+- `database`, `irr-project`, dan `irr-project/irr-backend/sys-config` punya `.env.example` (`reverse-proxy` tidak memakai `.env`). Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-project/irr-backend/sys-config/.env`.
+- Berkas `.env` tidak boleh di-commit.
 
 ## Email notifikasi
 
@@ -87,7 +86,7 @@ Data riwayat lama masih berupa data contoh, dinyalakan lewat `PNL_HISTORY_DUMMY`
 QR berisi tautan verifikasi yang diawali `APP_URL` di `irr-project/irr-backend/sys-config/.env`. Agar bisa dipindai dari HP:
 
 1. Isi `APP_URL` dengan alamat yang bisa dijangkau HP, misalnya `http://192.168.1.10:8081`, bukan `localhost`.
-2. Terapkan dengan `docker compose up -d` di folder `irr-project/irr-backend`.
+2. Terapkan dengan `docker compose up -d` di folder `irr-project`.
 3. Sambungkan HP ke jaringan yang sama, lalu cetak ulang dokumennya.
 
 Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bisa dibuka lagi. Untuk dokumen resmi, pakai domain atau IP tetap.
@@ -95,7 +94,7 @@ Jika alamat berubah (misalnya IP Wi-Fi berganti), QR pada cetakan lama tidak bis
 ## Pengembangan
 
 Semua dijalankan lewat Docker, dengan satu-satunya konfigurasi di `irr-project/irr-backend/sys-config/.env`. Tidak ada `.env` untuk jalan lokal.
-Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `irr-project/irr-backend` (frontend dan backend perlu ikut di-rebuild).
+Setelah mengubah kode backend atau frontend: `docker compose up -d --build` di `irr-project` (frontend dan backend perlu ikut di-rebuild).
 
 Tes dijalankan dengan PHP lokal dari `irr-project/irr-backend`: buat berkas kosong `database/database.sqlite`, isi environment variable `APP_KEY`, lalu `php artisan test`.
 

@@ -10,8 +10,8 @@ services:
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: ${DB_DATABASE:-irr}
       MYSQL_USER: ${DB_USERNAME:-irr}
-      MYSQL_PASSWORD_FILE: /run/secrets/db_password
-    secrets: [db_password]
+      # Password diisi di berkas .env folder ini (DB_PASSWORD)
+      MYSQL_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di database/.env}
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes:
       - ./mysql-irr:/var/lib/mysql
@@ -45,8 +45,3 @@ services:
 networks:
   app-network:
     external: true
-
-# Password dibaca dari berkas, bukan ditulis di compose
-secrets:
-  db_password:
-    file: ./secrets/db_password.txt

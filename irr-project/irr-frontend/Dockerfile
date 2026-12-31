@@ -1,4 +1,4 @@
-# Konteks build = folder irr-project (lihat irr-backend/docker-compose.yml)
+# Konteks build = folder irr-project (lihat ../docker-compose.yml)
 FROM node:22.23.4-alpine AS assets
 WORKDIR /app
 COPY irr-frontend/package*.json ./irr-frontend/
