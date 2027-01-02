@@ -52,7 +52,8 @@ async function findSites(page = 1) {
 }
 const openSites = () => { listOpen.value = true; findSites(); };
 // Daftar baru ditutup kalau fokus keluar dari kolom dan daftarnya, supaya bisa dipilih lewat Tab
-const leaveSites = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) closeSites(); };
+// Dicek sesaat kemudian: tombol Ganti hilang saat diklik, fokusnya baru pindah ke kolom sesudah itu
+const leaveSites = (e) => { const kotak = e.currentTarget; setTimeout(() => { if (!kotak.contains(document.activeElement)) closeSites(); }); };
 // Tombol halaman tidak dinonaktifkan saat memuat: fokusnya akan hilang dan daftar tertutup
 const toPage = (p) => { if (!loading.value && p >= 1 && p <= pager.value.last_page) findSites(p); };
 // Site sudah dipilih: daftar hanya dibuka lagi lewat tombol Ganti
