@@ -19,7 +19,7 @@ class Html
         if ($s === '') {
             return '';
         }
-        if (! preg_match('/<\/?(p|ul|ol|li|table|figure|br|strong|em|u)\b/i', $s)) {
+        if (! preg_match('/<\/?(p|ul|ol|li|table|figure|br|strong|em|i|u)\b/i', $s)) {
             $s = collect(preg_split('/\R/', $s))->map(fn ($l) => '<p>'.e($l).'</p>')->implode('');
         }
         // Daftar putih: hanya tag ini yang lolos, sisanya (mis. script) dibuang
@@ -28,7 +28,7 @@ class Html
             ->allowElement('p', ['class'])->allowElement('figure', ['class'])->allowElement('table')
             ->allowElement('thead')->allowElement('tbody')->allowElement('tr')->allowElement('td', ['colspan', 'rowspan'])
             ->allowElement('th', ['colspan', 'rowspan'])->allowElement('ul')->allowElement('ol')->allowElement('li')
-            ->allowElement('strong')->allowElement('em')->allowElement('u')->allowElement('br')
+            ->allowElement('strong')->allowElement('em')->allowElement('i')->allowElement('u')->allowElement('br')
             ->forceAttribute('table', 'class', 'rich-table'));
         $out = $san->sanitize($s);
 

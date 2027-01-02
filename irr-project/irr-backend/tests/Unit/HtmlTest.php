@@ -29,4 +29,11 @@ class HtmlTest extends TestCase
         $this->assertStringNotContainsString('tabrow', Html::rich("<p>\u{2003}\u{2003}IBC</p>", tabs: true));
         $this->assertStringContainsString('<span style="padding-left:2em">Pole</span><span>12</span>', Html::rich("<p>\u{2003}\u{2003}Pole\u{2003}\u{2003}12</p>", tabs: true));
     }
+
+    public function test_italic_from_editor_is_kept(): void
+    {
+        // CKEditor menulis huruf miring sebagai <i>, bukan <em>
+        $this->assertSame('<p>satu <i>miring</i> dua</p>', Html::rich('<p>satu <i>miring</i> dua</p>'));
+        $this->assertSame('<i>miring</i>', Html::rich('<i>miring</i>'));
+    }
 }
