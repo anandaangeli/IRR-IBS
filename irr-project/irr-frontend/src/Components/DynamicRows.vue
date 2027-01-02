@@ -7,6 +7,7 @@ import ConfirmDelete from './ConfirmDelete.vue';
 const rows = defineModel({ type: Array, default: () => [] });
 const deleting = ref(null); // nomor baris yang mau dihapus
 const list = ref(null); // kotak daftar yang bisa digulir
+const MAKS = 10; // sama dengan batas validasi di server
 
 // Tambah baris, lalu gulir ke baris itu dan fokuskan kolom Judul
 const add = async () => {
@@ -30,7 +31,7 @@ const add = async () => {
       </div>
     </div>
     <!-- tombol tetap di bawah daftar, tidak ikut turun -->
-    <button type="button" class="btn-ghost" @click="add"><Plus class="h-4 w-4" />Tambah field<span v-if="rows.length" class="text-xs font-normal text-mute">({{ rows.length }})</span></button>
+    <button type="button" class="btn-ghost" :disabled="rows.length >= MAKS" @click="add"><Plus class="h-4 w-4" />Tambah field<span v-if="rows.length" class="text-xs font-normal text-mute">({{ rows.length }}/{{ MAKS }})</span></button>
     <ConfirmDelete v-if="deleting !== null" :name="rows[deleting].title || 'Baris ini'" note="akan dihapus dari daftar." @yes="rows.splice(deleting, 1); deleting = null" @no="deleting = null" />
   </div>
 </template>

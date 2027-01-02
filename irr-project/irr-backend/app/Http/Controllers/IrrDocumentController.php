@@ -455,10 +455,10 @@ class IrrDocumentController extends Controller
             $rules["financial.$f"] = ($auto ? 'nullable' : 'required').'|numeric'; // wajib: IRR, NPV, EBITDA margin, Payback
         }
         // Baris tambahan dinamis Financial Summary: daftar {title, value}.
-        $rules += ['financial.extra' => 'nullable|array|max:50', 'financial.extra.*.title' => ($auto ? 'nullable' : 'required').'|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
+        $rules += ['financial.extra' => 'nullable|array|max:10', 'financial.extra.*.title' => ($auto ? 'nullable' : 'required').'|string|max:100', 'financial.extra.*.value' => 'nullable|string|max:100'];
         // Pesan kesalahan berbahasa Indonesia, ditampilkan di bawah kolom yang bermasalah
         $names = ['irr' => 'IRR', 'npv' => 'NPV', 'ebitda_margin' => 'EBITDA margin', 'payback_year' => 'Payback'];
-        $messages = ['financial.extra.*.title.required' => 'Judul field tambahan wajib diisi (atau hapus barisnya).'];
+        $messages = ['financial.extra.max' => 'Field tambahan maksimal 10.', 'financial.extra.*.title.required' => 'Judul field tambahan wajib diisi (atau hapus barisnya).'];
         foreach ($names as $k => $n) {
             $messages["financial.$k.required"] = "$n wajib diisi.";
             $messages["financial.$k.numeric"] = "$n harus berupa angka.";

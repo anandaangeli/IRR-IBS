@@ -181,6 +181,9 @@ class DocumentFlowTest extends TestCase
         $this->putJson("/documents/{$doc->id}/data", ['autosave' => true, 'financial' => ['irr' => null, 'npv' => 5]])->assertNoContent();
         $this->assertEquals([7, 5], [$doc->refresh()->financial_info['irr'], $doc->financial_info['npv']]);
         $this->put("/documents/{$doc->id}/data", ['technical' => ['others' => '<p>Cable FO 17</p><script>x</script>'], 'financial' => ['irr' => 18.5, 'npv' => 100, 'ebitda_margin' => 40, 'payback_year' => 3, 'extra' => [['title' => 'Biaya lain', 'value' => '1.000']]], 'footnote' => "Scope MS\nSemua perangkat milik BM"])->assertSessionHasNoErrors();
+        // Field tambahan Financial Summary maksimal 10
+        $this->putJson("/documents/{$doc->id}/data", ['autosave' => true, 'financial' => ['extra' => array_fill(0, 11, ['title' => 'x'])]])
+            ->assertJsonValidationErrors(['financial.extra' => 'Field tambahan maksimal 10.']);
         $this->assertSame(100, $doc->refresh()->financial_info['npv']);
         $this->assertSame('Biaya lain', $doc->financial_info['extra'][0]['title']);
         $this->assertDatabaseHas('irr_activity_logs', ['event_type' => 'UPDATE_DATA']);
