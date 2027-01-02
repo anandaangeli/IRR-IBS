@@ -9,6 +9,7 @@ const RichText = defineAsyncComponent(() => import('../../Components/RichText.vu
 import DynamicRows from '../../Components/DynamicRows.vue';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import { xsrf } from '../../xsrf';
+import vDialog from '../../dialog';
 import StatusBadge from '../../Components/StatusBadge.vue';
 
 defineOptions({ layout: AppLayout });
@@ -217,15 +218,45 @@ const saveData = () => dataForm.transform((d) => ({ ...d, financial: { ...d.fina
 // Draft otomatis Checker: isian P&L yang berubah disimpan saat pindah halaman atau tab ditutup (boleh belum lengkap)
 async function autoSave() {
   if (!has('edit') || !dataForm.isDirty || dataForm.processing) return;
-  const d = dataForm.data();
-  const body = JSON.stringify({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) }, autosave: true });
-  const res = await fetch(`/documents/${props.doc.id}/data`, { method: 'PUT', body, keepalive: new Blob([body]).size < 60000, // batas browser saat tab ditutup
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf() } });
-  if (res.ok) dataForm.defaults();
+  const d = JSON.parse(JSON.stringify(dataForm.data())); // salinan isi yang dikirim
+  const body = bodyOf(d);
+  const res = await fetch(`/documents/${props.doc.id}/data`, { method: 'PUT', body, keepalive: new Blob([body]).size < BATAS_KEEPALIVE,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf() } })
+    .catch(() => ({ ok: false })); // jaringan putus
+  saveFailed = !res.ok;
+  if (res.ok) dataForm.defaults(d); // ketikan sesudah pengiriman tetap dianggap belum tersimpan
   return res;
 }
+const bodyOf = (d) => JSON.stringify({ ...d, financial: { ...d.financial, extra: filled(d.financial.extra) }, autosave: true });
+const BATAS_KEEPALIVE = 60000; // batas browser untuk kiriman saat tab ditutup
+const GAGAL = 'Isian belum tersimpan. Periksa koneksi atau muat ulang setelah menyalin isiannya.';
+let saveFailed = false;
+let leaving = false; // sudah boleh pindah: disimpan, atau pengguna memilih membuang isian
+// Pindah halaman atau keluar: simpan dulu; kalau gagal, tanya sebelum isian hilang
+const stopGuard = router.on('before', (e) => {
+  const { url, method } = e.detail.visit;
+  if (leaving || !has('edit') || !dataForm.isDirty || url.pathname === location.pathname || (method !== 'get' && url.pathname !== '/logout')) return;
+  const visit = e.detail.visit;
+  autoSave().then((res) => {
+    if (res && !res.ok && !window.confirm(`${GAGAL}\n\nTetap tinggalkan halaman ini?`)) return;
+    leaving = true;
+    router.visit(url, { method, data: visit.data, replace: visit.replace, preserveScroll: visit.preserveScroll, preserveState: visit.preserveState });
+  });
+  return false;
+});
+// Tab ditutup atau dimuat ulang: peringatkan kalau isian kemungkinan tidak sampai ke server
+const warnUnload = (e) => {
+  if (has('edit') && dataForm.isDirty && (saveFailed || !navigator.onLine || new Blob([bodyOf(dataForm.data())]).size >= BATAS_KEEPALIVE)) e.preventDefault();
+};
+window.addEventListener('beforeunload', warnUnload);
 window.addEventListener('pagehide', autoSave);
-onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSave(); });
+onBeforeUnmount(() => {
+  stopGuard();
+  window.removeEventListener('beforeunload', warnUnload);
+  window.removeEventListener('pagehide', autoSave);
+  // tombol Back browser tidak lewat penjaga di atas: minimal beri tahu kalau gagal
+  if (!leaving) autoSave().then((res) => { if (res && !res.ok) window.alert(GAGAL); });
+});
 </script>
 
 <template>
@@ -492,9 +523,9 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
   </div>
 
   <!-- Modal riwayat keputusan -->
-  <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false" @keydown.esc="historyOpen = false">
+  <div v-if="historyOpen" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/50 p-4" @click.self="historyOpen = false">
     <!-- lebar sedang: cukup untuk 5 kolom, catatan panjang turun baris -->
-    <div class="w-full max-w-3xl rounded-lg bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
+    <div v-dialog="() => (historyOpen = false)" class="w-full max-w-3xl rounded-lg bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Riwayat keputusan">
       <div class="mb-4 flex items-center justify-between"><h3 class="flex items-center gap-2 text-lg font-semibold"><History class="h-5 w-5 text-brand" />Riwayat keputusan</h3><button type="button" class="icon-btn border-transparent hover:bg-paper" title="Tutup" aria-label="Tutup" @click="historyOpen = false"><X class="h-4 w-4" /></button></div>
       <p v-if="!timeline.length" class="text-sm text-mute">Belum ada keputusan.</p>
       <div v-else class="max-h-[60vh] overflow-auto rounded-md border border-line">
@@ -516,20 +547,20 @@ onBeforeUnmount(() => { window.removeEventListener('pagehide', autoSave); autoSa
 
   <!-- Pop up konfirmasi: tolak / setujui / kirim / hapus -->
   <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150" leave-to-class="opacity-0">
-    <div v-if="modal" class="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm" @click.self="modal = null" @keydown.esc="modal = null">
-      <form class="w-full max-w-md animate-[pop_.2s_ease-out] rounded-xl bg-white p-6 text-center shadow-2xl" role="alertdialog" aria-modal="true" @submit.prevent="confirmAction">
+    <div v-if="modal" class="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm" @click.self="modal = null">
+      <form v-dialog="() => (modal = null)" class="w-full max-w-md animate-[pop_.2s_ease-out] rounded-xl bg-white p-6 text-center shadow-2xl" role="alertdialog" aria-modal="true" @submit.prevent="confirmAction">
         <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full" :class="confirms.tone"><component :is="confirms.icon" class="h-7 w-7" /></span>
         <h3 class="mt-3 text-xl font-semibold">{{ confirms.title }}</h3>
         <p class="mt-1 text-sm text-mute">{{ confirms.warn }}</p>
         <div v-if="modal === 'reject' || modal === 'approve' || (modal === 'submit' && revising)" class="mt-4 text-left">
           <label class="label" for="why">{{ { reject: 'Alasan penolakan (wajib)', submit: 'Catatan revisi: apa yang sudah diperbaiki? (opsional)' }[modal] || 'Catatan (opsional)' }}</label>
-          <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" autofocus />
+          <textarea id="why" v-model="reason" :required="modal === 'reject'" rows="3" class="field" data-autofocus />
           <p v-if="modal === 'reject'" class="mt-1 text-xs text-mute">Tulis alasan yang jelas, minimal 5 huruf atau angka.</p>
           <p v-if="errors.reason" role="alert" class="mt-1 text-sm text-brand-dark">{{ errors.reason }}</p>
         </div>
         <p v-if="errors.action" role="alert" class="mt-3 rounded border border-brand/40 bg-brand-soft px-3 py-2 text-sm text-brand-dark">{{ errors.action }}</p>
         <div class="mt-5 flex justify-center gap-3">
-          <button type="button" class="btn-ghost min-w-28 rounded-lg" :disabled="busy" @click="modal = null">Batal</button>
+          <button type="button" class="btn-ghost min-w-28 rounded-lg" data-autofocus :disabled="busy" @click="modal = null">Batal</button>
           <button :disabled="busy" :class="confirms.cls" class="min-w-28 rounded-lg"><LoaderCircle v-if="busy" class="h-4 w-4 animate-spin" />{{ busy ? 'Memproses…' : confirms.btn }}</button>
         </div>
       </form>

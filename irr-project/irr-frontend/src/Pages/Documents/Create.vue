@@ -37,15 +37,24 @@ const listOpen = ref(false);
 const loading = ref(false);
 let t;
 const pager = ref({ total: 0, from: 0, to: 0, page: 1, last_page: 1 });
+let urutan = 0; // nomor pencarian terakhir; jawaban pencarian lama diabaikan
 async function findSites(page = 1) {
+  const ini = ++urutan;
   loading.value = true;
   siteError.value = '';
-  const res = await getJson(`/sites/search?q=${encodeURIComponent(siteQ.value)}&page=${page}&irr_type=${form.irr_type}`);
+  // jaringan putus atau balasan bukan JSON: tampilkan pesan, jangan macet di "Memuat…"
+  const res = await getJson(`/sites/search?q=${encodeURIComponent(siteQ.value)}&page=${page}&irr_type=${form.irr_type}`)
+    .catch(() => ({ message: 'Pencarian site gagal. Periksa koneksi, lalu klik kolom Site lagi.' }));
+  if (ini !== urutan) return;
   if (res.data) { sites.value = res.data; pager.value = res; }
   else { sites.value = []; siteError.value = res.message || 'Pencarian site gagal.'; }
   loading.value = false;
 }
 const openSites = () => { listOpen.value = true; findSites(); };
+// Daftar baru ditutup kalau fokus keluar dari kolom dan daftarnya, supaya bisa dipilih lewat Tab
+const leaveSites = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) closeSites(); };
+// Tombol halaman tidak dinonaktifkan saat memuat: fokusnya akan hilang dan daftar tertutup
+const toPage = (p) => { if (!loading.value && p >= 1 && p <= pager.value.last_page) findSites(p); };
 // Site sudah dipilih: daftar hanya dibuka lagi lewat tombol Ganti
 const changing = ref(false);
 const siteInput = ref(null);
@@ -213,14 +222,14 @@ const discard = async () => {
           </div>
         </div>
 
-        <div>
+        <div @focusout="leaveSites" @keydown.esc="closeSites">
           <label class="label" for="site">Site <span class="text-brand">*</span></label>
           <div v-if="site && !changing" class="flex items-center justify-between gap-3">
             <p class="field min-w-0 bg-paper font-medium">{{ site.site_id }} - {{ site.site_name }}</p>
             <button type="button" class="btn-ghost shrink-0 rounded-lg" @click="changeSite">Ganti</button>
           </div>
           <input v-else id="site" ref="siteInput" v-model="siteQ" autocomplete="off" placeholder="Klik untuk melihat daftar, atau ketik Site ID / nama" class="field"
-            @focus="openSites" @click="listOpen || openSites()" @blur="closeSites" @keydown.esc="closeSites" />
+            @focus="listOpen || openSites()" @click="listOpen || openSites()" />
           <!-- daftar ikut mendorong isi di bawahnya, bukan menutupi -->
           <div v-if="listOpen && !siteError" class="mt-1 overflow-hidden rounded-md border border-line bg-white" @mousedown.prevent>
             <ul :key="pager.page" class="max-h-52 divide-y divide-line overflow-y-auto overscroll-contain [scrollbar-width:thin]">
@@ -234,9 +243,9 @@ const discard = async () => {
             <div v-if="pager.total" class="flex items-center justify-between gap-2 border-t border-line bg-paper px-3 py-1.5 text-xs text-mute">
               <span>Menampilkan {{ pager.from }}–{{ pager.to }} dari {{ pager.total.toLocaleString('id-ID') }} site</span>
               <span class="flex items-center gap-1.5">
-                <button type="button" class="icon-btn h-7 w-7 bg-white disabled:opacity-40" aria-label="Halaman sebelumnya" :disabled="loading || pager.page <= 1" @click="findSites(pager.page - 1)"><ChevronLeft class="h-4 w-4" /></button>
+                <button type="button" class="icon-btn h-7 w-7 bg-white aria-disabled:opacity-40" aria-label="Halaman sebelumnya" :aria-disabled="loading || pager.page <= 1" @click="toPage(pager.page - 1)"><ChevronLeft class="h-4 w-4" /></button>
                 <span class="font-medium text-ink">{{ pager.page }} / {{ pager.last_page }}</span>
-                <button type="button" class="icon-btn h-7 w-7 bg-white disabled:opacity-40" aria-label="Halaman berikutnya" :disabled="loading || pager.page >= pager.last_page" @click="findSites(pager.page + 1)"><ChevronRight class="h-4 w-4" /></button>
+                <button type="button" class="icon-btn h-7 w-7 bg-white aria-disabled:opacity-40" aria-label="Halaman berikutnya" :aria-disabled="loading || pager.page >= pager.last_page" @click="toPage(pager.page + 1)"><ChevronRight class="h-4 w-4" /></button>
               </span>
             </div>
           </div>
