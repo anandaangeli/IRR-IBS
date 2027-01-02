@@ -26,6 +26,8 @@ services:
       - app-network
 
   phpmyadmin-irr:
+    # Tidak ikut jalan secara bawaan (aman untuk produksi); nyalakan: docker compose --profile alat up -d
+    profiles: [alat]
     image: phpmyadmin/phpmyadmin:5.2.3
     container_name: phpmyadmin-irr
     restart: always

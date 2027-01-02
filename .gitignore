@@ -38,5 +38,8 @@ node_modules
 !/database/.env.example
 !/database/z_config_php.ini
 /public
+# Hasil backup.sh, berisi data asli
+/backups/
+
 # Catatan lokal (checklist, UAT, tangkapan layar) tidak disimpan di git
 /docs/

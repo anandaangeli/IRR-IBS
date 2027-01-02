@@ -34,7 +34,7 @@ Database ada di compose terpisah (folder `database`) dan tersambung lewat networ
 docker network create app-network      # sekali saja, lewati kalau sudah ada
 # sekali saja: salin database/.env.example menjadi database/.env, lalu isi DB_PASSWORD
 cd database
-docker compose up -d
+docker compose up -d                   # tambah --profile alat kalau perlu phpMyAdmin
 cd ../irr-project
 docker compose up -d --build
 cd ../reverse-proxy                    # lewati kalau port 80 sudah dipakai proxy lain
@@ -44,7 +44,7 @@ docker compose exec backend php artisan db:seed --force   # sekali saja, data co
 ```
 
 - Aplikasi: http://localhost:8081, atau http://irr.localhost lewat reverse proxy
-- phpMyAdmin: http://localhost/pmaIRR/
+- phpMyAdmin (hanya untuk pengembangan): http://localhost/pmaIRR/, dinyalakan dengan `docker compose --profile alat up -d` di folder `database`
 - Akun contoh: lihat [Akun contoh](#akun-contoh)
 - Password database diisi di `database/.env` (`DB_PASSWORD`). Mengganti isinya setelah database terbentuk juga harus diikuti `ALTER USER` di MySQL.
 
@@ -69,6 +69,36 @@ Menjalankan `db:seed` lagi mengembalikan password akun-akun ini ke `password`.
 - `database` dan `irr-project/irr-backend/sys-config` punya `.env.example` (`reverse-proxy` tidak memakai `.env`). Salin menjadi `.env` dan isi sesuai environment (dev, staging, production). Pengaturan aplikasi ada di `irr-project/irr-backend/sys-config/.env`.
 - Berkas `.env` tidak boleh di-commit.
 
+## Produksi
+
+- Jangan jalankan `db:seed`. Buat admin pertama dengan perintah di bawah, lalu isi pengguna, produk, dan approval matrix lewat menu Admin.
+  ```
+  cd irr-project
+  docker compose exec backend php artisan irr:buat-admin
+  ```
+- phpMyAdmin tidak menyala secara bawaan. Kalau sebelumnya pernah menyala, matikan: `docker rm -f phpmyadmin-irr`.
+- Di `sys-config/.env`, isi `PNL_HISTORY_DUMMY=false` dan kosongkan `EMAIL_API_REDIRECT_TO`.
+- Login terkunci 1 menit setelah 5 kali salah. Log aplikasi disimpan 14 hari.
+
+## Backup
+
+Jalankan dari folder repo saat database dan aplikasi menyala (di Windows lewat Git Bash):
+
+```
+sh backup.sh
+```
+
+Hasilnya dua berkas di `backups/`: isi database (`.sql.gz`) dan berkas unggahan (`.tar.gz`). Salin ke komputer lain, dan simpan juga kedua berkas `.env` di tempat aman (`APP_KEY` dibutuhkan untuk memeriksa QR dokumen cetak). Backup lama tidak dihapus otomatis.
+
+Jadwal harian di server Linux (`crontab -e`): `0 1 * * * cd /path/project-ibs && sh backup.sh >> backups/backup.log 2>&1`
+
+Memulihkan (menimpa data yang ada):
+
+```
+gunzip -c backups/db-TANGGAL.sql.gz | docker exec -i mysql-irr sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"'
+docker exec -i irr-system-backend-1 tar -C /var/www/html/storage/app -xzf - < backups/berkas-TANGGAL.tar.gz
+```
+
 ## Email notifikasi
 
 Diatur di `irr-project/irr-backend/sys-config/.env`, lalu diterapkan dengan `docker compose up -d`.
@@ -79,7 +109,7 @@ Diatur di `irr-project/irr-backend/sys-config/.env`, lalu diterapkan dengan `doc
 
 ## Riwayat P&L (Renewal)
 
-Data riwayat lama masih berupa data contoh, dinyalakan lewat `PNL_HISTORY_DUMMY` di `docker-compose.yml`. Matikan kalau sumber aslinya sudah ada.
+Data riwayat lama masih berupa data contoh, dinyalakan lewat `PNL_HISTORY_DUMMY` di `irr-project/irr-backend/sys-config/.env`. Matikan kalau sumber aslinya sudah ada.
 
 ## QR di dokumen cetak
 

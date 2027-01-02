@@ -31,6 +31,8 @@ services:
       DB_PORT: 3306 # port antar-container; DB_PORT di database/.env hanya untuk akses dari komputer
       SESSION_DRIVER: database
       FILESYSTEM_DISK: local
+      LOG_STACK: daily # satu berkas log per hari
+      LOG_DAILY_DAYS: 14 # log lebih lama dari ini dihapus otomatis
     volumes: ["irr_storage:/var/www/html/storage"]
     restart: unless-stopped # mencoba lagi kalau database belum siap
     networks: [default, app-network]

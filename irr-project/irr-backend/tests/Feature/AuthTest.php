@@ -40,4 +40,23 @@ class AuthTest extends TestCase
         $this->get('/documents/99')->assertRedirect('/login'); // tautan email tanpa sesi
         $this->post('/login', ['login' => '111001', 'password' => 'password'])->assertRedirect('http://localhost/documents/99');
     }
+
+    public function test_login_is_locked_after_five_wrong_attempts(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['login' => '111001', 'password' => 'wrong'])->assertSessionHasErrors(['login' => 'NIK atau password salah.']);
+        }
+        // Percobaan ke-6 ditolak walau password benar
+        $this->post('/login', ['login' => '111001', 'password' => 'password'])->assertSessionHasErrors('login');
+        $this->assertStringContainsString('Terlalu banyak percobaan', session('errors')->first('login'));
+        $this->assertGuest();
+
+        // Akun lain tidak ikut terkunci, dan kunci lepas setelah satu menit
+        $this->post('/login', ['login' => '111002', 'password' => 'password'])->assertRedirect();
+        $this->post('/logout');
+        $this->travel(61)->seconds();
+        $this->post('/login', ['login' => '111001', 'password' => 'password'])->assertRedirect();
+        $this->assertAuthenticated();
+    }
 }
